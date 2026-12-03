@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db";
+import { Collapse } from "@/components/collapse";
 import { defaultRentalLabel } from "@/lib/rental-label";
 import { RentalLabelForm } from "@/components/rental-label-form";
 import { parseVoucherConfig } from "@/lib/voucher-config";
@@ -89,6 +90,12 @@ export async function BookingDetail({ userId, bookingId, viewer }: { userId: str
         <p className="font-mono text-sm text-muted-foreground">{b.bookingCode}</p>
       </div>
 
+      <section className="space-y-2 rounded border border-black bg-white p-4 shadow-brutal-sm md:brutal-card">
+        <h2 className="font-bold">Phiếu xác nhận gửi khách{groupVoucher ? " (chung cả đơn)" : ""}</h2>
+        <VoucherLinkPanel bookingId={b.id} url={voucherUrl} expiresAt={b.voucherExpiresAt?.toISOString() ?? null} expired={isVoucherExpired(b.voucherExpiresAt)} guestName={b.guestName} propertyName={facility?.name ?? b.property.name} code={b.bookingCode} />
+        {isCreator && <Collapse title="Sửa hình thức thuê trên phiếu"><RentalLabelForm bookingId={b.id} value={(groupVoucher ? b.groupRentalLabel : b.rentalLabel) ?? ""} fallback={rentalFallback} /></Collapse>}
+      </section>
+
       {siblings.length > 0 && (
         <section className="space-y-2 rounded border border-black bg-white p-4">
           <h2 className="font-semibold">Đơn ghép: {siblings.length + 1} căn</h2>
@@ -130,14 +137,13 @@ export async function BookingDetail({ userId, bookingId, viewer }: { userId: str
       </section>
 
       <section className="space-y-2 rounded border border-black bg-white p-4 shadow-brutal-sm md:brutal-card">
-        <h2 className="font-bold">Booking Confirmation gửi khách{groupVoucher ? " (phiếu chung cả đơn)" : ""}</h2>
-        <p className="text-xs text-muted-foreground">Trang công khai, không hiển thị giá Net, hoa hồng hay công nợ.</p>
-        <VoucherLinkPanel bookingId={b.id} url={voucherUrl} expiresAt={b.voucherExpiresAt?.toISOString() ?? null} expired={isVoucherExpired(b.voucherExpiresAt)} guestName={b.guestName} propertyName={facility?.name ?? b.property.name} code={b.bookingCode} />
-        {isCreator && <RentalLabelForm bookingId={b.id} value={(groupVoucher ? b.groupRentalLabel : b.rentalLabel) ?? ""} fallback={rentalFallback} />}
-      </section>
-
-      <section className="space-y-2 rounded border border-black bg-white p-4 shadow-brutal-sm md:brutal-card">
         <h2 className="font-bold">Tài chính</h2>
+        <dl className="divide-y divide-black/20 text-sm">
+          <Row k="Tổng khách phải trả" v={formatVnd(l.guestPayable)} strong />
+          <Row k="Đã thanh toán" v={formatVnd(l.guestPaid)} />
+          <Row k="Còn phải trả lúc check-in" v={formatVnd(Math.max(l.guestRemaining, 0))} strong />
+        </dl>
+        <Collapse title="Xem chi tiết tiền" hint="Tiền phòng, phụ thu, công nợ">
         <dl className="divide-y divide-black/20 text-sm">
           <Row k="Tiền phòng (khách trả)" v={formatVnd(b.guestTotalPrice)} />
           {nightly.map((n) => <Row key={n.date} k={`  ${n.label}`} v={formatVnd(n.amount)} />)}
@@ -179,11 +185,11 @@ export async function BookingDetail({ userId, bookingId, viewer }: { userId: str
             )}
           </dl>
         )}
+        </Collapse>
       </section>
 
       {negotiable && (
-        <section className="space-y-2 rounded border border-black bg-white p-4 shadow-brutal-sm md:brutal-card">
-          <h2 className="font-bold">Giá Net (mặc cả)</h2>
+        <Collapse title="Đổi giá Net" hint="Đề xuất hoặc phản hồi giá" open={!!netCard}>
           {netCard ? (
             <div className="space-y-1 text-sm">
               <p>{netCard.meta.proposedBy === "BROKER" ? "CTV đề xuất" : "Chủ nhà đề xuất giá chốt"}: <span className="money-num text-muted-foreground line-through">{formatVnd(netCard.meta.old_net_price)}</span> → <b className="money-num">{formatVnd(netCard.meta.proposed_net_price)}</b></p>
@@ -194,11 +200,10 @@ export async function BookingDetail({ userId, bookingId, viewer }: { userId: str
           ) : viewer === "BROKER" ? (
             <ProposeNetForm bookingId={b.id} current={Number(b.hostNetPrice)} max={Number(b.guestTotalPrice)} />
           ) : <p className="text-sm text-muted-foreground">Chưa có đề xuất sửa giá Net. CTV có thể đề xuất; bạn sẽ nhận thông báo và phản hồi tại đây hoặc trong chat.</p>}
-        </section>
+          </Collapse>
       )}
 
-      <section className="space-y-3">
-        <h2 className="font-bold">Dịch vụ đi kèm</h2>
+        <Collapse title="Dịch vụ đi kèm" hint={b.addons.length ? `${b.addons.length} dịch vụ` : "Chưa có"}>
         {b.addons.length === 0 ? <p className="text-sm text-muted-foreground">Chưa có dịch vụ.</p> : (
           <ul className="divide-y divide-black rounded border border-black bg-white">
             {b.addons.map((a) => (
@@ -213,17 +218,15 @@ export async function BookingDetail({ userId, bookingId, viewer }: { userId: str
           </ul>
         )}
         {b.status !== "CANCELLED" && <AddonForm bookingId={b.id} />}
-      </section>
+        </Collapse>
 
       {canExtra && (
-        <section className="space-y-3">
-          <h2 className="font-bold">Phụ thu check-out</h2>
+        <Collapse title="Phụ thu khi trả phòng" hint={Number(b.extraFees) > 0 ? formatVnd(b.extraFees) : "Chưa có"}>
           <ExtraFeeForm bookingId={b.id} current={Number(b.extraFees)} />
-        </section>
+          </Collapse>
       )}
 
-      <section className="space-y-3">
-        <h2 className="font-bold">Giao dịch</h2>
+        <Collapse title="Thu tiền và giao dịch" hint={b.transactions.length ? `${b.transactions.length} giao dịch` : "Ghi nhận tiền khách trả"} open={b.transactions.some((t) => t.status === "PENDING_CONFIRM")}>
         {b.transactions.length === 0 ? <p className="text-sm text-muted-foreground">Chưa có giao dịch.</p> : (
           <ul className="divide-y divide-black rounded border border-black bg-white">
             {b.transactions.map((t) => {
@@ -247,7 +250,7 @@ export async function BookingDetail({ userId, bookingId, viewer }: { userId: str
           </ul>
         )}
         <TransactionForm bookingId={b.id} directions={dirs} types={types} r2Ready={r2Configured()} />
-      </section>
+        </Collapse>
     </div>
   );
 }

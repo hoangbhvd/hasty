@@ -1,9 +1,8 @@
 import Link from "next/link";
 import { PropertyCover } from "@/components/avatar";
-import { Plus } from "lucide-react";
+import { ChevronRight, Plus } from "lucide-react";
 import { prisma } from "@/lib/db";
 import { requireUser } from "@/lib/session";
-import { AREA_LABEL } from "@/lib/labels";
 import { formatVnd } from "@/lib/format";
 import { FacilityForm } from "@/components/facility-forms";
 import { ActionButton } from "@/components/action-button";
@@ -21,7 +20,7 @@ export default async function HostPropertiesPage() {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-semibold">Cơ sở của tôi</h1>
-        <p className="text-sm text-muted-foreground">Mỗi cơ sở (một địa chỉ) có nhiều căn, mỗi căn có nhiều phòng. Khách sạn cũng là một cơ sở.</p>
+        <p className="text-sm text-muted-foreground">Cơ sở → Căn → Phòng</p>
       </div>
       {facilities.map((f) => (
         <section key={f.id} className="space-y-3 rounded border-2 border-black bg-white p-4">
@@ -35,16 +34,16 @@ export default async function HostPropertiesPage() {
             </Link>
           </div>
           {f.properties.length > 0 && (
-            <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            <ul className="divide-y divide-black/20 rounded border border-black">
               {f.properties.map((p) => (
                 <li key={p.id}>
-                  <Link href={`/host/properties/${p.id}`} className="block space-y-1 overflow-hidden rounded border border-black bg-white shadow-brutal-sm md:brutal-card hover:bg-muted">
-                    <PropertyCover url={p.coverImageUrl} name={p.name} className="border-0 border-b" />
-                    <div className="space-y-1 p-4">
-                      <div className="font-medium">{p.name}</div>
-                      <div className="text-sm text-muted-foreground">{AREA_LABEL[p.area]} · {p._count.rooms} phòng · {p._count.media} ảnh/video</div>
-                      <div className="money-num text-sm">Net: {formatVnd(p.baseWeekdayNet)} / {formatVnd(p.baseWeekendNet)}</div>
-                    </div>
+                  <Link href={`/host/properties/${p.id}`} className="flex items-center gap-3 p-2 hover:bg-muted">
+                    <PropertyCover url={p.coverImageUrl} name={p.name} className="w-16 shrink-0" />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate font-medium">{p.name}</span>
+                      <span className="money-num block truncate text-sm text-muted-foreground">{p._count.rooms} phòng · {formatVnd(p.baseWeekdayNet)}</span>
+                    </span>
+                    <ChevronRight className="size-5 shrink-0" />
                   </Link>
                 </li>
               ))}

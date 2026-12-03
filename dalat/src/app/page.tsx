@@ -4,5 +4,5 @@ import { getMode } from "@/lib/mode";
 
 export default async function Home() {
   await requireUser();
-  redirect(`/${await getMode()}`);
+  redirect(`/${await getMode()}/calendar`); // vào thẳng Lịch
 }

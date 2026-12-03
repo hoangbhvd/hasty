@@ -11,7 +11,7 @@ import { cancelBookingJobs, scheduleCheckinReminder, scheduleHoldExpiry } from "
 import { notifyUsers } from "@/lib/notify";
 import { emitToUsers } from "@/lib/realtime";
 import { normalizePhone } from "@/lib/phone";
-import { parseDateOnly, toDateOnly } from "@/lib/format";
+import { parseDateOnly } from "@/lib/format";
 import { TIME } from "@/lib/voucher-config";
 import { optMoney, optPhone, optText } from "@/lib/validators";
 import type { FormState } from "@/app/(auth)/actions";
@@ -80,11 +80,8 @@ export async function createBookingAction(_: FormState, fd: FormData): Promise<F
 
   revalidatePath("/host/calendar");
   revalidatePath("/broker/bookings");
-  redirect(
-    v.as === "HOST"
-      ? `/host/calendar?property=${booking.propertyId}&month=${toDateOnly(checkIn).slice(0, 7)}`
-      : "/broker/bookings",
-  );
+  // Mở thẳng booking vừa tạo để gửi phiếu xác nhận cho khách
+  redirect(`/${v.as === "HOST" ? "host" : "broker"}/bookings/${booking.id}`);
 }
 
 const groupSchema = z.object({

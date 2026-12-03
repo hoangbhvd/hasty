@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Collapse } from "@/components/collapse";
 import { requireUser } from "@/lib/session";
 import { addDays, todayVn, toDateOnly } from "@/lib/format";
 import { parseMonth } from "@/lib/calendar-month";
@@ -41,11 +42,13 @@ export default async function BrokerCalendarPage({ searchParams }: { searchParam
 
   return (
     <div className="space-y-4">
-      <h1 className="text-2xl font-semibold">Lịch</h1>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h1 className="text-2xl font-semibold">Lịch</h1>
+        <Link href={shown.length === 1 ? `/broker/book/${shown[0].id}` : "/broker/search"} className="inline-flex h-11 items-center brutal-btn bg-primary px-4 text-sm text-black">+ Tạo booking</Link>
+      </div>
 
-      <section className="space-y-2" aria-label="Chọn homestay hiển thị">
+      <Collapse title={`Hiển thị ${shown.length}/${all.length} homestay`} hint="Bấm để chọn homestay trên lịch" open={shown.length === 0}>
         <div className="flex items-center justify-between gap-2 text-sm">
-          <span className="font-semibold">Hiển thị {shown.length}/{all.length} homestay</span>
           <span className="flex gap-3 underline">
             <Link href={href(all.map((p) => p.id))}>Chọn tất cả</Link>
             <Link href={href([])}>Bỏ chọn</Link>
@@ -62,7 +65,7 @@ export default async function BrokerCalendarPage({ searchParams }: { searchParam
             );
           })}
         </div>
-      </section>
+      </Collapse>
 
       <MonthNav month={month} thisMonth={today.slice(0, 7)} action="/broker/calendar" hidden={{ view, ...(selectedParam(selected, all) ? { p: selectedParam(selected, all)! } : {}) }} href={(m) => href(selected, m)} view={view} viewHref={(v) => href(selected, month, v)} />
 
@@ -91,10 +94,13 @@ export default async function BrokerCalendarPage({ searchParams }: { searchParam
             return { id: `${b.propertyId}-${k}`, label, status: b.status, checkIn: b.checkIn, checkOut: b.checkOut, busy, href: busy ? undefined : `/broker/bookings/${b.bookingId}`, title: busy ? `${name} · đã có người đặt` : `${name} · ${b.rooms} · ${b.guestName}${b.guestPhone ? ` · ${b.guestPhone}` : ""}` };
           })} />
         : <PropertyCalendar from={from} days={DAYS} today={today} properties={shown} blocks={blocks} />}
+      <p className="text-sm text-muted-foreground">Bấm ngày trống để tạo booking, bấm tên khách để mở phiếu xác nhận.</p>
+      <Collapse title="Chú thích lịch">
       <p className="text-xs text-muted-foreground">
         Bấm ô ngày trống để tạo booking từ ngày đó (nhiều homestay thì chọn căn ở bước kế tiếp). Mỗi cột là một homestay; booking nhiều đêm là một khối liền. Khối sọc 🔒 là lịch đã có người khác đặt (không hiện chi tiết; riêng căn bạn là Co-host thì hiện tên và SĐT khách). Bấm khối có tên khách để mở booking.
         Nhiều homestay thì cột thu hẹp, chỉ còn màu: di chuột / bấm để xem tên.
       </p>
+      </Collapse>
     </div>
   );
 }

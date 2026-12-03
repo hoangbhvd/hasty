@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { MovePropertyForm } from "@/components/facility-forms";
 import { hostFacilities } from "@/lib/facilities";
+import { Collapse } from "@/components/collapse";
 import { requireUser } from "@/lib/session";
 import { getHostProperty } from "@/lib/access";
 import { PropertyForm, type PropertyDefaults } from "@/components/property-form";
@@ -52,24 +53,29 @@ export default async function EditPropertyPage({ params }: { params: Promise<{ i
   }));
 
   return (
-    <div className="max-w-3xl space-y-8">
+    <div className="max-w-3xl space-y-4">
       <div>
         <Link href="/host/properties" className="text-sm text-muted-foreground">← Cơ sở của tôi</Link>
         <h1 className="text-2xl font-semibold">{p.name}</h1>
       </div>
 
-      <MovePropertyForm propertyId={id} current={p.facilityId ?? ""} facilities={await hostFacilities(user.id)} />
-
-      <PropertyForm action={updatePropertyAction.bind(null, id)} defaults={defaults} submitLabel="Lưu thay đổi" />
-
-      <section className="space-y-3 border-t pt-6">
-        <h2 className="text-lg font-semibold">Phòng lẻ</h2>
+      <div className="space-y-3">
+      <Collapse title="Phòng trong căn" hint={rooms.length ? rooms.map((r) => r.name).join(", ") : "Chưa có phòng"} open>
         {!p.allowIndividualRooms && <p className="text-sm text-muted-foreground">Căn này chưa bật “Bán phòng lẻ”. Bật ở form trên nếu muốn bán theo phòng.</p>}
         <RoomsManager propertyId={id} rooms={roomList} />
-      </section>
-
-      <section className="space-y-3 border-t pt-6">
-        <h2 className="text-lg font-semibold">Giá ngày lễ / giá riêng</h2>
+      </Collapse>
+      <Collapse title="Thông tin và giá" hint="Tên, giá, địa chỉ, tiện nghi">
+        <MovePropertyForm propertyId={id} current={p.facilityId ?? ""} facilities={await hostFacilities(user.id)} />
+        <PropertyForm action={updatePropertyAction.bind(null, id)} defaults={defaults} submitLabel="Lưu thay đổi" />
+      </Collapse>
+      <Collapse title="Ảnh và video" hint={`${media.length} ảnh/video`}>
+        <div className="flex flex-wrap items-end gap-3">
+          <PropertyCover url={p.coverImageUrl} name={p.name} className="w-40 shrink-0" />
+          <ImageUploader kind="cover" propertyId={id} label={p.coverImageUrl ? "Đổi ảnh đại diện căn" : "Tải ảnh đại diện căn"} r2Ready={r2Configured()} />
+        </div>
+        <GalleryManager gallery={gallery} rooms={rooms.map((r) => ({ id: r.id, name: r.name }))} canEdit r2Ready={r2Configured()} coverUrl={p.coverImageUrl} />
+      </Collapse>
+      <Collapse title="Giá ngày lễ" hint="Giá riêng cho một số ngày">
         <SpecialPricesManager
           propertyId={id}
           rooms={rooms.map((r) => ({ id: r.id, name: r.name }))}
@@ -78,19 +84,8 @@ export default async function EditPropertyPage({ params }: { params: Promise<{ i
             tier: s.brokerTier ? TIER_LABEL[s.brokerTier] : null, netPrice: formatVnd(s.netPrice),
           }))}
         />
-      </section>
-
-      <section className="space-y-3 border-t pt-6">
-        <h2 className="text-lg font-semibold">Ảnh & video</h2>
-        <div className="flex flex-wrap items-end gap-3">
-          <PropertyCover url={p.coverImageUrl} name={p.name} className="w-40 shrink-0" />
-          <ImageUploader kind="cover" propertyId={id} label={p.coverImageUrl ? "Đổi ảnh đại diện căn" : "Tải ảnh đại diện căn"} r2Ready={r2Configured()} />
-        </div>
-        <GalleryManager gallery={gallery} rooms={rooms.map((r) => ({ id: r.id, name: r.name }))} canEdit r2Ready={r2Configured()} coverUrl={p.coverImageUrl} />
-      </section>
-
-      <section className="space-y-3 border-t pt-6">
-        <h2 className="text-lg font-semibold">Mẫu Booking Confirmation</h2>
+      </Collapse>
+      <Collapse title="Mẫu phiếu xác nhận" hint="Màu, logo, điều khoản gửi khách">
         <p className="text-sm text-muted-foreground">Phiếu xác nhận gửi khách (xuất PNG / PDF A4). Không bao giờ hiển thị giá Net.</p>
         <VoucherStudio
           propertyId={id}
@@ -99,7 +94,8 @@ export default async function EditPropertyPage({ params }: { params: Promise<{ i
           propertyName={p.name} address={p.address} r2Ready={r2Configured()}
           previews={recentBookings.map((x) => ({ token: x.voucherToken, label: `${x.bookingCode} · ${x.guestName}` }))}
         />
-      </section>
+      </Collapse>
+      </div>
 
       <section className="border-t pt-6">
         <ActionButton action={deletePropertyAction.bind(null, id)} confirm={`Xoá căn "${p.name}"? Không thể hoàn tác.`} className="bg-destructive">

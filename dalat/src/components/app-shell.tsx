@@ -45,6 +45,9 @@ function isActive(pathname: string, href: string) {
   return href === "/host" || href === "/broker" ? pathname === href : pathname === href || pathname.startsWith(href + "/");
 }
 
+/** Mục luôn hiện ở menu bên: giống thanh dưới điện thoại. */
+const isMain = (i: NavItem) => !!i.bottom;
+
 export function AppShell({
   mode: cookieMode, user, children,
 }: {
@@ -66,9 +69,19 @@ export function AppShell({
         <Link href="/" aria-label="Đà Lạt Homestay — trang chủ" className="block"><Logo onDark priority className="h-12" /></Link>
         <RoleSwitcher mode={mode} canHost={user.isHost} canBroker={user.isBroker} dark />
         <nav className="flex flex-1 flex-col gap-1" aria-label="Chính">
-          {items.map((it) => (
+          {items.filter(isMain).map((it) => (
             <NavLink key={it.href} item={it} active={isActive(pathname, it.href)} layout="side" />
           ))}
+          <details key={mode} open={items.some((it) => !isMain(it) && isActive(pathname, it.href))}>
+            <summary className="flex min-h-11 cursor-pointer list-none items-center gap-3 rounded px-3 text-sm text-sidebar-foreground/70 hover:text-sidebar-foreground [&::-webkit-details-marker]:hidden">
+              <MoreHorizontal className="size-5" /> Thêm
+            </summary>
+            <div className="flex flex-col gap-1 pt-1">
+              {items.filter((i) => !isMain(i)).map((it) => (
+                <NavLink key={it.href} item={it} active={isActive(pathname, it.href)} layout="side" />
+              ))}
+            </div>
+          </details>
         </nav>
         <div className="space-y-2 border-t border-sidebar-border pt-3 text-sm">
           <Link href="/account" className="flex items-center gap-2 font-medium underline-offset-2 hover:underline">

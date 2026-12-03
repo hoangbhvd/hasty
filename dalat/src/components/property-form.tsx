@@ -2,6 +2,7 @@
 
 import { useSafeForm } from "@/lib/use-safe-form";
 import { Button } from "@/components/ui/button";
+import { Collapse } from "@/components/collapse";
 import { Input } from "@/components/ui/input";
 import { Check, Field, Select, Textarea } from "@/components/form-fields";
 import { AREA_LABEL, ROAD_LABEL, SLOPE_LABEL, VIEW_OPTIONS, enumOptions } from "@/lib/labels";
@@ -31,9 +32,8 @@ export function PropertyForm({
   const saved = state && !state.error && state !== undefined;
 
   return (
-    <form ref={ref} onSubmit={onSubmit} className="space-y-6">
+    <form ref={ref} onSubmit={onSubmit} className="space-y-4">
       <section className="space-y-4">
-        <h2 className="font-semibold">Thông tin chung</h2>
         {facilities && (
           <Field label="Thuộc cơ sở" htmlFor="facilityId" hint="Địa chỉ và bản đồ lấy theo cơ sở đã chọn">
             <Select id="facilityId" name="facilityId" defaultValue={defaults.facilityId ?? facilities[0]?.id ?? ""}
@@ -43,9 +43,6 @@ export function PropertyForm({
         <Field label="Tên căn" htmlFor="name">
           <Input id="name" name="name" defaultValue={defaults.name} className="h-11 text-base" required />
         </Field>
-        <Field label="Mô tả" htmlFor="description">
-          <Textarea id="description" name="description" defaultValue={defaults.description ?? ""} />
-        </Field>
         <div className="grid gap-3 sm:grid-cols-2">
           <Check name="allowWholeUnit" label="Bán nguyên căn" defaultChecked={defaults.allowWholeUnit ?? true} />
           <Check name="allowIndividualRooms" label="Bán phòng lẻ" defaultChecked={defaults.allowIndividualRooms ?? false} />
@@ -53,7 +50,21 @@ export function PropertyForm({
       </section>
 
       <section className="space-y-4">
-        <h2 className="font-semibold">Đặc thù Đà Lạt</h2>
+        <h2 className="font-semibold">Giá Net nguyên căn (mỗi đêm)</h2>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Đêm CN – T5 (đ)" htmlFor="baseWeekdayNet">
+            <Input id="baseWeekdayNet" name="baseWeekdayNet" type="number" min="0" step="1000" inputMode="numeric" defaultValue={defaults.baseWeekdayNet ?? ""} className="h-11 text-base" />
+          </Field>
+          <Field label="Đêm T6 – T7 (đ)" htmlFor="baseWeekendNet">
+            <Input id="baseWeekendNet" name="baseWeekendNet" type="number" min="0" step="1000" inputMode="numeric" defaultValue={defaults.baseWeekendNet ?? ""} className="h-11 text-base" />
+          </Field>
+        </div>
+      </section>
+
+      <Collapse title="Mô tả và đặc điểm" hint="Không bắt buộc: mô tả, khu vực, tiện nghi, view">
+        <Field label="Mô tả" htmlFor="description">
+          <Textarea id="description" name="description" defaultValue={defaults.description ?? ""} />
+        </Field>
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Khu vực" htmlFor="area">
             <Select id="area" name="area" defaultValue={defaults.area ?? "TRUNG_TAM"} options={enumOptions(AREA_LABEL)} />
@@ -85,22 +96,8 @@ export function PropertyForm({
             ))}
           </div>
         </fieldset>
-      </section>
-
-      <section className="space-y-4">
-        <h2 className="font-semibold">Giá Net nguyên căn</h2>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Đêm CN – T5 (đ)" htmlFor="baseWeekdayNet">
-            <Input id="baseWeekdayNet" name="baseWeekdayNet" type="number" min="0" step="1000" inputMode="numeric" defaultValue={defaults.baseWeekdayNet ?? ""} className="h-11 text-base" />
-          </Field>
-          <Field label="Đêm T6 – T7 (đ)" htmlFor="baseWeekendNet">
-            <Input id="baseWeekendNet" name="baseWeekendNet" type="number" min="0" step="1000" inputMode="numeric" defaultValue={defaults.baseWeekendNet ?? ""} className="h-11 text-base" />
-          </Field>
-        </div>
-      </section>
-
-      <section className="space-y-4">
-        <h2 className="font-semibold">Vận hành</h2>
+      </Collapse>
+      <Collapse title="Địa chỉ và vận hành" hint="Địa chỉ, bản đồ, quản gia, nội quy">
         <Field label="Địa chỉ (hiện trên phiếu xác nhận)" htmlFor="address">
           <Input id="address" name="address" defaultValue={defaults.address ?? ""} maxLength={300} className="h-11 text-base" />
         </Field>
@@ -116,15 +113,13 @@ export function PropertyForm({
         <Field label="Nội quy" htmlFor="houseRules">
           <Textarea id="houseRules" name="houseRules" defaultValue={defaults.houseRules ?? ""} />
         </Field>
-      </section>
-
-      <section className="space-y-3">
-        <h2 className="font-semibold">Chợ kết nối CTV</h2>
+      </Collapse>
+      <Collapse title="Hiển thị cho CTV" hint="Khoảng giá tham khảo, cho CTV xin cộng tác">
         <Check name="isPublicDirectory" label="Hiển thị căn này trong “Khám phá Homestay” để CTV xin cộng tác" defaultChecked={defaults.isPublicDirectory ?? true} />
         <Field label="Khoảng giá tham khảo (hiện cho CTV chưa kết nối, không lộ giá Net)" htmlFor="publicPriceRange">
           <Input id="publicPriceRange" name="publicPriceRange" defaultValue={defaults.publicPriceRange ?? ""} maxLength={60} placeholder="2.000k - 3.500k/đêm" className="h-11 text-base" />
         </Field>
-      </section>
+      </Collapse>
 
       {state?.error && <p role="alert" className="text-sm text-red-700">{state.error}</p>}
       {saved && <p role="status" className="text-sm text-green-700">Đã lưu</p>}

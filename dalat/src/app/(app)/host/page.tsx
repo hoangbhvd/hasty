@@ -1,3 +1,6 @@
+import Link from "next/link";
+import { prisma } from "@/lib/db";
+import { Collapse } from "@/components/collapse";
 import { requireUser } from "@/lib/session";
 import { hostOverview } from "@/lib/overview";
 import { Kpi } from "@/components/finance-ui";
@@ -7,6 +10,7 @@ export default async function HostOverviewPage() {
   const user = await requireUser();
   const o = await hostOverview(user.id);
   const t = o.todo;
+  const propertyCount = await prisma.property.count({ where: { sourceType: "HOST_MANAGED", hostId: user.id } });
 
   return (
     <div className="max-w-4xl space-y-6">
@@ -15,7 +19,19 @@ export default async function HostOverviewPage() {
         <p className="text-sm text-muted-foreground first-letter:uppercase">{o.label}</p>
       </div>
 
-      <QuickLinks links={[{ href: "/host/bookings/new", label: "+ Tạo booking", primary: true }, { href: "/host/bookings/group", label: "+ Booking nhiều căn" }, { href: "/host/calendar", label: "Xem lịch" }, { href: "/host/properties/new", label: "+ Thêm căn" }]} />
+      <QuickLinks links={[{ href: "/host/bookings/new", label: "+ Tạo booking", primary: true }, { href: "/host/calendar", label: "Xem lịch" }]} />
+
+      {propertyCount === 0 && (
+        <section className="space-y-3 rounded border-2 border-black bg-white p-4">
+          <h2 className="text-lg font-bold">Bắt đầu trong 3 bước</h2>
+          <ol className="list-decimal space-y-1 pl-5 text-sm">
+            <li>Tạo cơ sở (địa chỉ homestay của bạn)</li>
+            <li>Thêm căn và phòng, nhập giá</li>
+            <li>Tạo booking đầu tiên</li>
+          </ol>
+          <Link href="/host/properties" className="inline-flex h-11 items-center brutal-btn bg-primary px-4 text-sm text-black">Bắt đầu: tạo cơ sở</Link>
+        </section>
+      )}
 
       <Section title="Cần xử lý">
         <TodoGrid items={[
@@ -34,9 +50,11 @@ export default async function HostOverviewPage() {
         </div>
       </Section>
 
-      <Section title="Ngày mai">
-        <MiniBookings items={o.arrivalsTomorrow} base="host" empty="Không có khách đến ngày mai." />
-      </Section>
+      {o.arrivalsTomorrow.length > 0 && (
+        <Section title="Ngày mai">
+          <MiniBookings items={o.arrivalsTomorrow} base="host" empty="" />
+        </Section>
+      )}
 
       {o.holds.length > 0 && (
         <Section title="Đang giữ phòng" hint="Tự nhả khi hết thời gian">
@@ -50,14 +68,14 @@ export default async function HostOverviewPage() {
         </Section>
       )}
 
-      <Section title={`Tháng ${o.month.label.slice(5)}/${o.month.label.slice(0, 4)}`} hint="Chi tiết ở mục Tài chính">
+      <Collapse title={`Doanh thu tháng ${o.month.label.slice(5)}/${o.month.label.slice(0, 4)}`} hint="Bấm để xem tiền đã nhận và công nợ">
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           <Kpi label="Doanh thu chủ nhà" value={o.month.revenue} tone="primary" />
           <Kpi label="Đã nhận thực tế" value={o.month.received} />
           <Kpi label="CTV đang nợ bạn" value={o.month.brokerOwesYou} tone={o.month.brokerOwesYou > 0 ? "warn" : undefined} />
           <Kpi label="Bạn nợ CTV (hoa hồng)" value={o.month.youOweBrokers} tone={o.month.youOweBrokers > 0 ? "warn" : undefined} />
         </div>
-      </Section>
+      </Collapse>
     </div>
   );
 }

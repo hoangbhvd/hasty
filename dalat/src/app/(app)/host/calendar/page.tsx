@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Collapse } from "@/components/collapse";
 import { prisma } from "@/lib/db";
 import { requireUser } from "@/lib/session";
 import { calendarWhere } from "@/lib/availability";
@@ -70,7 +71,10 @@ export default async function HostCalendarPage({ searchParams }: { searchParams:
       {view === "grid"
         ? <MonthGrid month={month} today={today} newHref={(d) => `/host/bookings/new?propertyId=${property.id}&checkIn=${d}&checkOut=${addDays(d, 1)}`} items={occ.map((b) => ({ id: b.id, label: `${roomLabel(b)}: ${b.guestName}`, status: b.status, checkIn: b.checkIn, checkOut: b.checkOut, href: `/host/bookings/${b.id}`, title: `${roomLabel(b)} · ${b.guestName}${b.broker?.fullName ? ` · CTV ${b.broker.fullName}` : ""}` }))} />
         : <Gantt from={from} days={DAYS} today={today} rooms={property.allowIndividualRooms ? property.rooms.map((r) => ({ id: r.id, name: r.name })) : []} bookings={gantt} />}
-      <p className="text-xs text-muted-foreground">Ô sọc 🔒 là lịch bị khoá chéo do booking nguyên căn / phòng lẻ. Cột cam là đêm T6–T7. {others > 0 && `Có ${others} booking đã huỷ trong tháng này (ẩn). Ô xám là booking đã trả phòng.`}</p>
+      <p className="text-sm text-muted-foreground">Bấm ngày trống để tạo booking, bấm tên khách để mở phiếu xác nhận.</p>
+      <Collapse title="Chú thích lịch">
+        <p className="text-xs text-muted-foreground">Ô sọc 🔒 là lịch bị khoá chéo do booking nguyên căn / phòng lẻ. Cột cam là đêm T6–T7. {others > 0 && `Có ${others} booking đã huỷ trong tháng này (ẩn). Ô xám là booking đã trả phòng.`}</p>
+      </Collapse>
 
       <section className="space-y-2">
         <h2 className="font-semibold">Booking trong tháng</h2>

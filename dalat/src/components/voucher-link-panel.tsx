@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { Collapse } from "@/components/collapse";
 import { CopyButton } from "@/components/copy-button";
 import { ActionButton } from "@/components/action-button";
 import { regenerateVoucherLinkAction, setVoucherExpiryAction } from "@/app/(app)/voucher-actions";
@@ -38,9 +39,9 @@ export function VoucherLinkPanel({
       <div className="flex flex-wrap items-center gap-2">
         <button type="button" onClick={share} className="brutal-btn inline-flex h-9 items-center bg-white px-3 text-sm text-black">📤 Gửi khách (Zalo…)</button>
         <CopyButton text={message} />
-        <span className="text-xs text-muted-foreground">← chép lời nhắn kèm link</span>
       </div>
-      <div className="flex flex-wrap items-center gap-2 border-t border-black/20 pt-2 text-sm">
+      <Collapse title="Tuỳ chọn link" hint="Đặt hạn, tạo link mới">
+      <div className="flex flex-wrap items-center gap-2 text-sm">
         <label htmlFor="vexp" className="font-medium">Hiệu lực link</label>
         <select
           id="vexp" disabled={pending} defaultValue="" className="brutal-input h-9 bg-white px-2 text-sm"
@@ -66,6 +67,7 @@ export function VoucherLinkPanel({
       >
         🔄 Tạo link mới (vô hiệu link cũ)
       </ActionButton>
+      </Collapse>
       {error && <p role="alert" className="text-xs font-medium text-red-700">{error}</p>}
     </div>
   );
