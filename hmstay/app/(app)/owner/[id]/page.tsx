@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import { withUser } from "@/lib/db";
@@ -38,6 +39,16 @@ export default async function OwnerProperty({ params, searchParams }: { params: 
   return (
     <div className="space-y-8">
       <ErrorBanner e={e} />
+      <section className="card flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="font-semibold">Căn & phòng</h2>
+          <p className="text-sm text-slate-600">
+            {houses.length === 0 ? "Chưa có căn nào. Thêm căn, rồi thêm phòng trong căn."
+              : houses.map((h) => `${h.name} (${h.rooms.length} phòng)`).join(" · ")}
+          </p>
+        </div>
+        <Link href={`/owner/${id}/rooms`} className="btn">+ Thêm căn / phòng</Link>
+      </section>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-lg font-semibold">Số liệu {m.label}</h2>
         <CalendarNav base={back} m={m} />
