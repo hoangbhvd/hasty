@@ -12,6 +12,9 @@ const port = parseInt(process.env.PORT || "3000", 10);
 const dev = process.env.NODE_ENV !== "production";
 
 async function main() {
+  // Server action gọi redirect(): Next tự fetch trang đích. Sau nginx (X-Forwarded-Proto: https) nó đoán nhầm
+  // https://localhost và lỗi SSL; chỉ rõ địa chỉ nội bộ là HTTP (giống `next start`).
+  process.env.__NEXT_PRIVATE_ORIGIN ??= `http://localhost:${port}`;
   const app = next({ dev, hostname: "localhost", port });
   const handle = app.getRequestHandler();
   await app.prepare();
@@ -55,3 +58,4 @@ async function main() {
 }
 
 main().catch((e) => { console.error(e); process.exit(1); });
+

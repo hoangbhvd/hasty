@@ -15,7 +15,7 @@ export default async function HostOverviewPage() {
         <p className="text-sm text-muted-foreground first-letter:uppercase">{o.label}</p>
       </div>
 
-      <QuickLinks links={[{ href: "/host/bookings/new", label: "+ Tạo booking", primary: true }, { href: "/host/calendar", label: "Xem lịch" }, { href: "/host/properties/new", label: "+ Thêm căn" }]} />
+      <QuickLinks links={[{ href: "/host/bookings/new", label: "+ Tạo booking", primary: true }, { href: "/host/bookings/group", label: "+ Booking nhiều căn" }, { href: "/host/calendar", label: "Xem lịch" }, { href: "/host/properties/new", label: "+ Thêm căn" }]} />
 
       <Section title="Cần xử lý">
         <TodoGrid items={[
