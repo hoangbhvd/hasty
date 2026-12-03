@@ -67,7 +67,7 @@ export function GroupBookingForm({ initial = {}, ...c }: Common & { initial?: Re
         <legend className="mb-1 font-semibold">Chọn căn / phòng (được chọn nhiều)</legend>
         {c.properties.map((p) => (
           <section key={p.id} className="space-y-2 rounded border border-black bg-white p-3">
-            <h2 className="font-semibold">{p.name}</h2>
+            {c.properties.length > 1 && <h2 className="font-semibold">{p.name}</h2>}
             <div className="grid gap-2 sm:grid-cols-2">
               {p.whole && box("whole", "Nguyên căn", p.whole, !!picks[p.id]?.whole, () => toggle(p.id, null))}
               {p.rooms.map((r) => box(r.id, `${r.name} · ${r.maxGuests} khách`, r, !!picks[p.id]?.rooms.includes(r.id), () => toggle(p.id, r.id)))}
@@ -83,7 +83,7 @@ export function GroupBookingForm({ initial = {}, ...c }: Common & { initial?: Re
   );
 }
 
-function Details({ as, checkIn, checkOut, defaultTimes, intent, chosen }: Common & { chosen: Chosen[] }) {
+function Details({ as, checkIn, checkOut, defaultTimes, intent, chosen, properties }: Common & { chosen: Chosen[] }) {
   const { state, pending, disabled, ref, onSubmit } = useSafeForm(createGroupBookingAction);
   const net = sumNet(chosen);
   const external = chosen.some((c) => c.p.external); // cơ sở ngoài app: cả cơ sở cùng loại
@@ -113,7 +113,10 @@ function Details({ as, checkIn, checkOut, defaultTimes, intent, chosen }: Common
       <input type="hidden" name="checkIn" value={checkIn} />
       <input type="hidden" name="checkOut" value={checkOut} />
       <input type="hidden" name="items" value={JSON.stringify(items)} />
-      <p className="text-sm"><b>Đã chọn:</b> {chosen.map((c) => `${c.p.name} (${c.k.whole ? "nguyên căn" : c.p.rooms.filter((r) => c.k.rooms.includes(r.id)).map((r) => r.name).join(", ")})`).join(" + ")}</p>
+      <p className="text-sm"><b>Đã chọn:</b> {chosen.map((c) => {
+        const what = c.k.whole ? "nguyên căn" : c.p.rooms.filter((r) => c.k.rooms.includes(r.id)).map((r) => r.name).join(", ");
+        return properties.length > 1 ? `${c.p.name} (${what})` : what;
+      }).join(" + ")}</p>
       {net !== null && <p className="money-num text-sm">Giá Net: <strong>{formatVnd(net)}</strong> ({nights} đêm)</p>}
       {blocked && <p className="text-sm text-amber-700">Chủ nhà chưa đặt giá cho lựa chọn này. Liên hệ chủ nhà.</p>}
 

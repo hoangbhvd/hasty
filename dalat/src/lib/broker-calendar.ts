@@ -2,6 +2,7 @@ import { prisma } from "@/lib/db";
 import { calendarWhere } from "@/lib/availability";
 import { effectiveAccess } from "@/lib/staff";
 import { roomLabel } from "@/lib/room-label";
+import { placeName } from "@/lib/rental-label";
 
 export type CalProperty = { id: string; name: string; kind: "EXTERNAL" | "LINKED" };
 export type CalBlock = {
@@ -21,15 +22,15 @@ export type CalBlock = {
 /** Homestay CTV xem được: căn ngoài của mình + căn của chủ nhà đã duyệt liên kết. */
 export async function calendarProperties(brokerId: string): Promise<CalProperty[]> {
   const [mine, linked] = await Promise.all([
-    prisma.property.findMany({ where: { sourceType: "BROKER_EXTERNAL", createdByBrokerId: brokerId }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
+    prisma.property.findMany({ where: { sourceType: "BROKER_EXTERNAL", createdByBrokerId: brokerId }, orderBy: { name: "asc" }, select: { id: true, name: true, facility: { select: { name: true, _count: { select: { properties: true } } } } } }),
     prisma.property.findMany({
       where: { sourceType: "HOST_MANAGED", host: { hostLinks: { some: { brokerId, status: "APPROVED", accessRole: { not: "CARETAKER" } } } } },
-      orderBy: { name: "asc" }, select: { id: true, name: true },
+      orderBy: { name: "asc" }, select: { id: true, name: true, facility: { select: { name: true, _count: { select: { properties: true } } } } },
     }),
   ]);
   return [
-    ...mine.map((p) => ({ ...p, kind: "EXTERNAL" as const })),
-    ...linked.map((p) => ({ ...p, kind: "LINKED" as const })),
+    ...mine.map((p) => ({ id: p.id, name: placeName(p), kind: "EXTERNAL" as const })),
+    ...linked.map((p) => ({ id: p.id, name: placeName(p), kind: "LINKED" as const })),
   ];
 }
 

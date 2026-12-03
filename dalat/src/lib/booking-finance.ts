@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+import { allocate } from "@/lib/split";
 import { prisma } from "@/lib/db";
 import { postCard, postSystemMessage } from "@/lib/booking-chat";
 import { emitToUsers } from "@/lib/realtime";
@@ -137,15 +139,17 @@ export async function createTransaction(userId: string, bookingId: string, i: Tx
   const confirmerUserId = confirmer === "HOST" ? booking.hostId : booking.brokerId;
   // Tự xác nhận khi chính bên xác nhận ghi nhận, hoặc căn ngoài app (Broker tự quản — mục 4.4)
   const autoConfirm = external || confirmerUserId === userId;
+  // Booking nhiều căn: thu một lần, chia cho từng căn theo phần còn thiếu
+  const ids = (await groupMembers(userId, booking)).map((m) => m.id);
 
-  const tx = await prisma.$transaction(async (db) => {
+  const made = await prisma.$transaction(async (db) => {
+    // Khoá các dòng booking (theo thứ tự id) để 2 lần ghi đồng thời không cùng tính trên số cũ
+    for (const id of [...ids].sort()) await db.$queryRaw`SELECT id FROM bookings WHERE id = ${id}::uuid FOR UPDATE`;
+    const members = await db.booking.findMany({ where: { id: { in: ids } }, include: { addons: true, transactions: true }, orderBy: { bookingCode: "asc" } });
+    const open = (t: { status: string }) => t.status !== "REJECTED";
+    let caps: number[];
     if (dir.receiver === "GUEST") {
-      // Khoá booking để 2 lần hoàn tiền đồng thời không cùng vượt quá số khách đã trả
-      await db.$queryRaw`SELECT id FROM bookings WHERE id = ${bookingId}::uuid FOR UPDATE`;
-      const rows = await db.transaction.findMany({
-        where: { bookingId, status: { in: ["CONFIRMED", "PENDING_CONFIRM"] } },
-        select: { payerRole: true, receiverRole: true, amount: true, status: true },
-      });
+      const rows = members.flatMap((m) => m.transactions).filter(open);
       const paid = rows.filter((r) => r.status === "CONFIRMED" && r.payerRole === "GUEST").reduce((s, r) => s + Number(r.amount), 0);
       const refunded = rows.filter((r) => r.receiverRole === "GUEST").reduce((s, r) => s + Number(r.amount), 0); // cả đã xác nhận lẫn đang chờ
       if (amount > paid - refunded) {
@@ -153,25 +157,39 @@ export async function createTransaction(userId: string, bookingId: string, i: Tx
           ? "Khách chưa có khoản thanh toán nào còn có thể hoàn"
           : `Chỉ có thể hoàn tối đa ${formatVnd(paid - refunded)} (khách đã trả ${formatVnd(paid)}, đã/đang hoàn ${formatVnd(refunded)})`);
       }
+      caps = members.map((m) => m.transactions.filter(open).reduce((s, t) => s + (t.receiverRole === "GUEST" ? -Number(t.amount) : t.payerRole === "GUEST" && t.status === "CONFIRMED" ? Number(t.amount) : 0), 0));
+    } else {
+      caps = members.map((m) => {
+        if (m.status === "CANCELLED" && members.some((x) => x.status !== "CANCELLED")) return 0;
+        const due = Number(m.guestTotalPrice) + Number(m.extraFees) + m.addons.reduce((s, a) => s + a.quantity * Number(a.guestPrice), 0);
+        const done = m.transactions.filter((t) => open(t) && t.payerRole === dir.payer && t.receiverRole === dir.receiver).reduce((s, t) => s + Number(t.amount), 0);
+        return due - done;
+      });
     }
-    const t = await db.transaction.create({
-      data: {
-        bookingId, payerRole: dir.payer, receiverRole: dir.receiver, amount, txType: i.txType,
-        billImageUrl: i.billImageUrl ?? null,
-        status: autoConfirm ? "CONFIRMED" : "PENDING_CONFIRM",
-        confirmedAt: autoConfirm ? new Date() : null,
-      },
-    });
+    const parts = allocate(amount, caps).map((x, k) => ({ id: members[k].id, amount: x })).filter((p) => p.amount > 0);
+    const groupTxId = parts.length > 1 ? randomUUID() : null;
+    const out = [];
+    for (const p of parts) {
+      out.push(await db.transaction.create({
+        data: {
+          bookingId: p.id, groupTxId, payerRole: dir.payer, receiverRole: dir.receiver, amount: p.amount, txType: i.txType,
+          billImageUrl: i.billImageUrl ?? null,
+          status: autoConfirm ? "CONFIRMED" : "PENDING_CONFIRM",
+          confirmedAt: autoConfirm ? new Date() : null,
+        },
+      }));
+    }
     await postSystemMessage(db, bookingId, autoConfirm
       ? `Đã ghi nhận giao dịch ${formatVnd(amount)} (${i.txType}).`
       : `Có giao dịch ${formatVnd(amount)} (${i.txType}) đang chờ ${confirmer === "HOST" ? "chủ nhà" : "CTV"} xác nhận.`);
-    return t;
-  });
+    return out;
+  }, { timeout: 15_000 });
+  const tx = made.find((t) => t.bookingId === bookingId) ?? made[0];
   // Thẻ bill trong chat của booking (trạng thái hiển thị lấy từ DB nên tự cập nhật khi duyệt)
-  const card = await postCard(prisma, bookingId, "ACTION_BILL_UPLOAD", `Giao dịch ${formatVnd(amount)}`, { transactionId: tx.id, bookingId, bookingCode: booking.bookingCode });
+  const card = await postCard(prisma, tx.bookingId, "ACTION_BILL_UPLOAD", `Giao dịch ${formatVnd(amount)}`, { transactionId: tx.id, bookingId: tx.bookingId, bookingCode: booking.bookingCode });
   if (card) await emitToUsers([booking.hostId, booking.brokerId], "chat:update", { conversationId: card.conv.id });
   if (!autoConfirm) await notifyUsers([confirmerUserId], `Giao dịch ${formatVnd(amount)} chờ bạn xác nhận — booking ${booking.bookingCode}`, `/${confirmer === "HOST" ? "host" : "broker"}/bookings/${bookingId}`);
-  return tx;
+  return { ...tx, amount, parts: made.length };
 }
 
 /** Bên xác nhận (nhận tiền; hoặc bên trả tiền nếu là hoàn tiền cho khách) duyệt hoặc từ chối giao dịch đang chờ. */
@@ -184,21 +202,47 @@ export async function decideTransaction(userId: string, txId: string, decision: 
     throw new FinanceError(tx.receiverRole === "GUEST" ? "Chỉ bên chi tiền hoàn mới được xác nhận giao dịch này" : "Chỉ bên nhận tiền mới được duyệt giao dịch");
   }
 
+  // Một lần thu của booking nhiều căn: duyệt / từ chối mọi dòng cùng lúc
+  const same = tx.groupTxId ? { groupTxId: tx.groupTxId } : { id: txId };
+  const amount = tx.groupTxId ? Number((await prisma.transaction.aggregate({ where: same, _sum: { amount: true } }))._sum.amount) : Number(tx.amount);
   const r = await prisma.transaction.updateMany({
-    where: { id: txId, status: "PENDING_CONFIRM" }, // nguyên tử: chỉ 1 người quyết định thành công
+    where: { ...same, status: "PENDING_CONFIRM" }, // nguyên tử: chỉ 1 người quyết định thành công
     data: { status: decision === "CONFIRM" ? "CONFIRMED" : "REJECTED", confirmedAt: decision === "CONFIRM" ? new Date() : null },
   });
   if (r.count === 0) throw new FinanceError("Giao dịch đã được xử lý");
   await postSystemMessage(prisma, tx.booking.id, decision === "CONFIRM"
-    ? `Đã xác nhận giao dịch ${formatVnd(Number(tx.amount))}.`
-    : `Đã từ chối giao dịch ${formatVnd(Number(tx.amount))}.`);
+    ? `Đã xác nhận giao dịch ${formatVnd(amount)}.`
+    : `Đã từ chối giao dịch ${formatVnd(amount)}.`);
   await emitToUsers([tx.booking.hostId, tx.booking.brokerId], "chat:update", { bookingId: tx.booking.id });
   // Báo cho bên còn lại: với hoàn tiền cho khách thì là bên không phải người xác nhận
   const other = tx.receiverRole === "GUEST"
     ? (role === "HOST" ? tx.booking.brokerId : tx.booking.hostId)
     : tx.payerRole === "HOST" ? tx.booking.hostId : tx.payerRole === "BROKER" ? tx.booking.brokerId : null;
-  await notifyUsers([other], `Giao dịch ${formatVnd(Number(tx.amount))} booking ${tx.booking.bookingCode} đã ${decision === "CONFIRM" ? "được xác nhận" : "bị từ chối"}`);
+  await notifyUsers([other], `Giao dịch ${formatVnd(amount)} booking ${tx.booking.bookingCode} đã ${decision === "CONFIRM" ? "được xác nhận" : "bị từ chối"}`);
   return tx.booking.id;
+}
+
+/** Các dòng booking của cùng một booking nhiều căn mà người dùng là một bên (booking thường: chính nó). */
+export async function groupMembers(userId: string, b: { id: string; groupId: string | null }) {
+  return prisma.booking.findMany({
+    where: { ...(b.groupId ? { groupId: b.groupId } : { id: b.id }), OR: [{ hostId: userId }, { brokerId: userId }] },
+    include: {
+      property: { select: { name: true } }, rooms: { include: { room: { select: { name: true } } } },
+      addons: { orderBy: { id: "asc" } }, transactions: { orderBy: { createdAt: "asc" } },
+    },
+    orderBy: { bookingCode: "asc" },
+  });
+}
+
+/** Sổ chung của cả booking: cộng tiền mọi căn (các căn cùng chủ, cùng CTV). Căn đã huỷ không tính tiền phòng. */
+export function groupLedger(list: (LedgerBooking & { extraFees: unknown })[]) {
+  const alive = list.filter((m) => m.status !== "CANCELLED");
+  const money = alive.length ? alive : list;
+  const total = (k: "guestTotalPrice" | "hostNetPrice" | "extraFees") => money.reduce((s, m) => s + Number(m[k]), 0);
+  return bookingLedger({
+    ...money[0], guestTotalPrice: total("guestTotalPrice"), hostNetPrice: total("hostNetPrice"), extraFees: total("extraFees"),
+    addons: money.flatMap((m) => m.addons), transactions: list.flatMap((m) => m.transactions),
+  });
 }
 
 export type FinanceDb = Prisma.TransactionClient;

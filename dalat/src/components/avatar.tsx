@@ -1,3 +1,4 @@
+import { cn } from "@/lib/utils";
 /* eslint-disable @next/next/no-img-element */
 const initials = (name: string) => name.trim().split(/\s+/).slice(-2).map((w) => w[0]?.toUpperCase() ?? "").join("") || "?";
 
@@ -16,7 +17,7 @@ export function Avatar({ name, url, tone = "broker", size = 36 }: { name: string
 /** Ảnh đại diện căn (4:3). Không có ảnh: nền kem + ngôi nhà viền đen. */
 export function PropertyCover({ url, name, className = "" }: { url?: string | null; name: string; className?: string }) {
   return (
-    <div className={`aspect-[4/3] w-full overflow-hidden border border-black bg-[#F4F4F0] ${className}`}>
+    <div className={cn("aspect-[4/3] w-full overflow-hidden border border-black bg-[#F4F4F0]", className)}>
       {url ? (
         <img src={url} alt={name} loading="lazy" className="size-full object-cover" />
       ) : (

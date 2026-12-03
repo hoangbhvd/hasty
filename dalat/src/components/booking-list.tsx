@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { BookingActions, GroupActions } from "@/components/booking-actions";
-import { defaultRentalLabel } from "@/lib/rental-label";
+import { defaultRentalLabel, isSolo, placeName } from "@/lib/rental-label";
 import { Badge, BOOKING_TONE } from "@/components/ui/badge";
 import { formatDateTimeVi, formatDateVi, formatVnd } from "@/lib/format";
 
@@ -10,6 +10,7 @@ export type BookingRow = {
   guestTotalPrice: unknown; hostNetPrice: unknown; commissionAmount: unknown;
   propertyName: string; roomNames: string[]; brokerName: string | null; manualRoomInfo: string | null;
   groupId?: string | null;
+  facilityName: string | null; solo: boolean;
 };
 
 /** Các dòng cùng một booking nhiều căn gộp làm một: ghép tên căn/phòng, cộng tiền. */
@@ -21,10 +22,10 @@ function mergeGroups(rows: BookingRow[]) {
     const list = alive.length ? alive : g;
     const total = (k: "guestTotalPrice" | "hostNetPrice" | "commissionAmount") => list.reduce((s, r) => s + Number(r[k]), 0);
     const first = [...list].sort((a, b) => a.bookingCode.localeCompare(b.bookingCode))[0];
-    const what = defaultRentalLabel(list.map((r) => ({ bookingType: r.bookingType, manualRoomInfo: r.manualRoomInfo, property: { name: r.propertyName }, rooms: r.roomNames.map((name) => ({ room: { name } })) })));
+    const what = defaultRentalLabel(list.map((r) => ({ bookingType: r.bookingType, manualRoomInfo: r.manualRoomInfo, property: { name: r.propertyName, solo: r.solo }, rooms: r.roomNames.map((name) => ({ room: { name } })) })));
     return {
       b: list.length === 1 ? first : { ...first, status: list.find((r) => r.status === "HOLDING")?.status ?? first.status, guestTotalPrice: total("guestTotalPrice"), hostNetPrice: total("hostNetPrice"), commissionAmount: total("commissionAmount") },
-      what: list.length > 1 ? what : null,
+      what: list.length > 1 ? [first.facilityName, what].filter(Boolean).join(": ") : null,
       statuses: g.length > 1 ? g.map((r) => r.status) : null,
     };
   });
@@ -75,7 +76,7 @@ export function BookingList({ rows, viewer, showProperty = true }: { rows: Booki
 }
 
 export const bookingInclude = {
-  property: { select: { name: true } },
+  property: { select: { name: true, facility: { select: { name: true, _count: { select: { properties: true } } } } } },
   rooms: { include: { room: { select: { name: true } } } },
   broker: { select: { fullName: true } },
 } as const;
@@ -84,7 +85,7 @@ export function toRow(b: {
   id: string; bookingCode: string; status: string; bookingType: string; guestName: string; guestPhone: string | null;
   guestCount: number; childCount?: number; checkIn: Date; checkOut: Date; holdExpiresAt: Date | null; manualRoomInfo: string | null;
   guestTotalPrice: unknown; hostNetPrice: unknown; commissionAmount: unknown;
-  property: { name: string }; rooms: { room: { name: string } }[]; broker: { fullName: string } | null;
+  property: { name: string; facility?: { name: string; _count: { properties: number } } | null }; rooms: { room: { name: string } }[]; broker: { fullName: string } | null;
 }): BookingRow {
-  return { ...b, propertyName: b.property.name, roomNames: b.rooms.map((r) => r.room.name), brokerName: b.broker?.fullName ?? null };
+  return { ...b, facilityName: b.property.facility?.name ?? null, solo: isSolo(b.property.facility), propertyName: placeName(b.property), roomNames: b.rooms.map((r) => r.room.name), brokerName: b.broker?.fullName ?? null };
 }

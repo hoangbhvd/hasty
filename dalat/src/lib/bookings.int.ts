@@ -7,7 +7,8 @@ import { getVoucherData } from "./voucher";
 import { setRentalLabel } from "./voucher-link";
 import { facilityFor, moveProperty, saveFacility } from "./facilities";
 import { createExternalProperty, parseExternalInput } from "./external-property";
-import { BookingError, createBooking, createGroupBooking, transitionBooking, transitionGroup, type CreateInput } from "./bookings";
+import { createTransaction, decideTransaction, groupLedger, groupMembers } from "./booking-finance";
+import { BookingError, createBooking, createGroupBooking, editBooking, transitionBooking, transitionGroup, type CreateInput } from "./bookings";
 import { expireHold, sendCheckinReminder, sweepExpiredHolds } from "./booking-jobs";
 
 const d = (s: string) => new Date(`${s}T00:00:00Z`);
@@ -250,5 +251,40 @@ test("cơ sở: căn tự gắn cơ sở theo địa chỉ; đơn ghép khác c�
     const ids = [a.id, b.id, c.id];
     await prisma.property.deleteMany({ where: { id: { in: ids } } });
     await prisma.facility.deleteMany({ where: { hostId, properties: { none: {} } } });
+  }
+});
+
+test("booking nhiều căn: thu cọc một lần chia cho các căn, duyệt cùng lúc; sửa giá là sửa tổng", async () => {
+  const other = await prisma.property.create({ data: { sourceType: "HOST_MANAGED", hostId, facilityId: await facilityOfProp(), name: "Căn 9", allowWholeUnit: true, baseWeekdayNet: 500, baseWeekendNet: 500 } });
+  const dates = { checkIn: d("2030-08-05"), checkOut: d("2030-08-06") };
+  try {
+    const made = await createGroupBooking([
+      base({ ...dates, propertyId: other.id, guestTotalPrice: 3000 }),
+      base({ ...dates, bookingType: "ROOMS", roomIds: [roomA], guestTotalPrice: 1000 }),
+    ]);
+    // CTV báo đã chuyển cho chủ → chờ chủ duyệt
+    const t = await createTransaction(brokerId, made[0].id, { direction: "BROKER>HOST", txType: "DEPOSIT", amount: 2000 });
+    const rows = await prisma.transaction.findMany({ where: { booking: { groupId: made[0].groupId } } });
+    assert.equal(rows.length, 2);
+    assert.equal(rows.reduce((s, r) => s + Number(r.amount), 0), 2000);
+    await decideTransaction(hostId, rows[1].id, "CONFIRM");
+    assert.equal(await prisma.transaction.count({ where: { groupTxId: t.groupTxId, status: "CONFIRMED" } }), 2);
+    let l = groupLedger(await groupMembers(brokerId, made[0]));
+    assert.equal(l.guestPayable, 4000);
+    await createTransaction(brokerId, made[1].id, { direction: "GUEST>BROKER", txType: "DEPOSIT", amount: 4000 });
+    l = groupLedger(await groupMembers(brokerId, made[0]));
+    assert.equal(l.guestRemaining, 0);
+    await assert.rejects(createTransaction(brokerId, made[0].id, { direction: "BROKER>GUEST", txType: "REFUND", amount: 4001 }));
+
+    await editBooking(brokerId, made[1].id, { guestName: "Khách", guestCount: 2, guestTotalPrice: 6000 });
+    const after = await prisma.booking.findMany({ where: { groupId: made[0].groupId } });
+    assert.equal(after.reduce((s, r) => s + Number(r.guestTotalPrice), 0), 6000);
+    assert.ok(after.every((r) => Number(r.guestTotalPrice) >= Number(r.hostNetPrice)));
+  } finally {
+    const ids = { booking: { checkIn: dates.checkIn, propertyId: { in: [other.id, propId] } } };
+    await prisma.message.deleteMany({ where: { conversation: ids } });
+    await prisma.conversation.deleteMany({ where: ids });
+    await prisma.booking.deleteMany({ where: { checkIn: dates.checkIn, propertyId: { in: [other.id, propId] } } });
+    await prisma.property.delete({ where: { id: other.id } });
   }
 });

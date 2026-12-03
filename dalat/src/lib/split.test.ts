@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { splitNightly, splitTotal } from "./split";
+import { allocate, splitNightly, splitTotal } from "./split";
 
 const sum = (a: number[]) => a.reduce((s, x) => s + x, 0);
 
@@ -19,4 +19,14 @@ test("chia giá từng đêm: khớp cả theo căn lẫn theo đêm", () => {
   m.forEach((row, i) => assert.equal(sum(row), totals[i]));
   nightly.forEach((n, d) => assert.equal(sum(m.map((r) => r[d])), n));
   assert.equal(splitNightly([1, 2], [100]), null); // tổng không khớp
+});
+
+test("phân bổ tiền thu: đúng tổng, không vượt phần còn thiếu của từng căn", () => {
+  assert.deepEqual(allocate(1000, [600, 400]), [600, 400]);
+  const p = allocate(999, [700, 0, 301]);
+  assert.equal(sum(p), 999);
+  assert.equal(p[1], 0);
+  assert.ok(p[0] <= 700 && p[2] <= 301);
+  assert.deepEqual(allocate(1500, [600, 400]), [1100, 400]); // thu dư: vào căn lớn nhất
+  assert.deepEqual(allocate(5, [0, 0]), [5, 0]);
 });

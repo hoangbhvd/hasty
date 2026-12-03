@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { splitNightly, splitTotal } from "@/lib/split";
 import { effectiveAccess, staffMay } from "@/lib/staff";
 import { prisma } from "@/lib/db";
 import { Prisma } from "@/generated/prisma/client";
@@ -366,7 +367,33 @@ export async function editBooking(actorId: string, bookingId: string, input: Edi
     // ── Giá ──
     let priceData: Prisma.BookingUpdateInput = {};
     let priceMsg = "";
-    if (input.guestTotalPrice !== undefined) {
+    // Booking nhiều căn: giá nhập vào là TỔNG cả booking, chia lại cho các căn còn hiệu lực
+    const group = b.groupId
+      ? await tx.booking.findMany({ where: { groupId: b.groupId, status: { not: "CANCELLED" }, OR: [{ brokerId: actorId }, { brokerId: null, hostId: actorId }] }, orderBy: { bookingCode: "asc" } })
+      : [];
+    if (group.length > 1 && input.guestTotalPrice !== undefined) {
+      const byBroker = b.brokerId === actorId;
+      const oldNets = group.map((m) => Number(m.hostNetPrice));
+      const oldTotal = group.reduce((s, m) => s + Number(m.guestTotalPrice), 0);
+      const guest = input.guestTotalPrice;
+      const nets = byBroker
+        ? (external && input.hostNetPrice !== undefined ? splitTotal(input.hostNetPrice, oldNets) : oldNets)
+        : null;
+      if (nets && guest < nets.reduce((s, n) => s + n, 0)) throw new BookingError("Giá bán cho khách không được thấp hơn giá Net");
+      const parts = splitTotal(guest, nets ?? group.map((m) => Number(m.guestTotalPrice)));
+      const changed = guest !== oldTotal || (!!nets && nets.some((n, i) => n !== oldNets[i]));
+      if (changed || input.nightlyPrices) {
+        const nightly = input.nightlyPrices ? splitNightly(input.nightlyPrices, parts) : null;
+        for (const [i, m] of group.entries()) {
+          const net = nets ? nets[i] : parts[i];
+          await tx.booking.update({
+            where: { id: m.id },
+            data: { guestTotalPrice: parts[i], hostNetPrice: net, commissionAmount: parts[i] - net, nightlyPrices: nightlyJson(m.checkIn, m.checkOut, nightly?.[i], parts[i]) ?? Prisma.DbNull },
+          });
+        }
+        if (changed) priceMsg = ` Tổng khách trả: ${oldTotal.toLocaleString("vi-VN")}đ → ${guest.toLocaleString("vi-VN")}đ.`;
+      }
+    } else if (input.guestTotalPrice !== undefined) {
       const oldGuest = Number(b.guestTotalPrice), oldNet = Number(b.hostNetPrice);
       const guest = input.guestTotalPrice;
       let net: number;

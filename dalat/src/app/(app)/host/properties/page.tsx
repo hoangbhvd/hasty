@@ -27,13 +27,24 @@ export default async function HostPropertiesPage() {
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div>
               <h2 className="text-lg font-bold">{f.name}</h2>
-              <p className="text-sm text-muted-foreground">{f.address ?? "Chưa có địa chỉ"} · {f.properties.length} căn</p>
+              <p className="text-sm text-muted-foreground">{f.address ?? "Chưa có địa chỉ"}{f.properties.length > 1 ? ` · ${f.properties.length} căn` : ""}</p>
             </div>
             <Link href={`/host/properties/new?facilityId=${f.id}`} className="inline-flex h-11 items-center gap-1 brutal-btn bg-primary px-4 text-sm text-black">
               <Plus className="size-4" /> Thêm căn
             </Link>
           </div>
-          {f.properties.length > 0 && (
+          {/* cơ sở một căn: cơ sở chính là căn, mở thẳng */}
+          {f.properties.length === 1 && (
+            <Link href={`/host/properties/${f.properties[0].id}`} className="flex items-center gap-3 rounded border border-black p-2 hover:bg-muted">
+              <PropertyCover url={f.properties[0].coverImageUrl} name={f.name} className="w-16 shrink-0" />
+              <span className="min-w-0 flex-1">
+                <span className="block font-medium">Phòng, giá, ảnh</span>
+                <span className="money-num block truncate text-sm text-muted-foreground">{f.properties[0]._count.rooms} phòng{f.properties[0].baseWeekdayNet ? ` · ${formatVnd(f.properties[0].baseWeekdayNet)}` : ""}</span>
+              </span>
+              <ChevronRight className="size-5 shrink-0" />
+            </Link>
+          )}
+          {f.properties.length > 1 && (
             <ul className="divide-y divide-black/20 rounded border border-black">
               {f.properties.map((p) => (
                 <li key={p.id}>
@@ -52,7 +63,7 @@ export default async function HostPropertiesPage() {
           <details>
             <summary className="cursor-pointer text-sm font-medium underline">Sửa cơ sở</summary>
             <div className="mt-3 space-y-3">
-              <FacilityForm id={f.id} defaults={f} />
+              <FacilityForm id={f.id} defaults={{ name: f.name, area: f.area, address: f.address, googleMapsUrl: f.googleMapsUrl, ownerName: f.ownerName, ownerPhone: f.ownerPhone, caretakerPhone: f.caretakerPhone }} />
               {f.properties.length === 0 && <ActionButton action={deleteFacilityAction.bind(null, "host", f.id)} confirm="Xoá cơ sở này?" className="bg-destructive">Xoá cơ sở</ActionButton>}
             </div>
           </details>

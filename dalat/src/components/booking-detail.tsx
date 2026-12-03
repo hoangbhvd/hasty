@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/db";
 import { Collapse } from "@/components/collapse";
-import { defaultRentalLabel } from "@/lib/rental-label";
+import { defaultRentalLabel, isSolo } from "@/lib/rental-label";
 import { RentalLabelForm } from "@/components/rental-label-form";
 import { parseVoucherConfig } from "@/lib/voucher-config";
 import { differingNights } from "@/lib/voucher";
@@ -8,7 +8,7 @@ import { isVoucherExpired } from "@/lib/voucher-link";
 import { VoucherLinkPanel } from "@/components/voucher-link-panel";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { getBookingForParty, bookingLedger, directionsFor, type PartyRole } from "@/lib/booking-finance";
+import { getBookingForParty, groupLedger, groupMembers, directionsFor, type PartyRole } from "@/lib/booking-finance";
 import { BookingActions, GroupActions } from "@/components/booking-actions";
 import { Badge, BOOKING_TONE, type BadgeTone } from "@/components/ui/badge";
 import { STATUS_LABEL } from "@/components/booking-list";
@@ -44,22 +44,30 @@ export async function BookingDetail({ userId, bookingId, viewer }: { userId: str
   // Mỗi vai trò chỉ xem booking của mình qua đúng màn hình của vai trò đó
   if (!loaded || loaded.role !== viewer) notFound();
   const { booking: b, external } = loaded;
-  const l = bookingLedger(b);
-  // Các booking khác trong cùng đơn ghép mà người xem là một bên
-  const siblings = b.groupId
-    ? await prisma.booking.findMany({
-        where: { groupId: b.groupId, id: { not: b.id }, ...(viewer === "HOST" ? { hostId: userId } : { brokerId: userId }) },
-        include: { property: { select: { name: true } }, rooms: { include: { room: true } } },
-        orderBy: { bookingCode: "asc" },
-      })
-    : [];
+  // Booking nhiều căn: mọi căn cùng một booking; tiền, dịch vụ, giao dịch hiển thị chung
+  const members0 = await groupMembers(userId, b);
+  const siblings = members0.filter((m) => m.id !== b.id);
+  const multi = siblings.length > 0;
+  const alive = members0.filter((m) => m.status !== "CANCELLED");
+  const live = alive.length ? alive : members0;
+  const primary = live[0]; // nơi ghi phụ thu, dịch vụ mới
+  const l = groupLedger(members0);
+  const sumOf = (k: "guestTotalPrice" | "hostNetPrice" | "extraFees") => live.reduce((t, m) => t + Number(m[k]), 0);
+  const addons = live.flatMap((m) => m.addons);
+  // các dòng chia từ cùng một lần thu gộp lại làm một
+  const txs = [...members0.flatMap((m) => m.transactions).reduce((map, t) => {
+    const k = t.groupTxId ?? t.id, cur = map.get(k);
+    return map.set(k, cur ? { ...cur, amount: cur.amount + Number(t.amount) } : { ...t, amount: Number(t.amount) });
+  }, new Map<string, Omit<(typeof members0)[number]["transactions"][number], "amount"> & { amount: number }>()).values()]
+    .sort((x, y) => x.createdAt.getTime() - y.createdAt.getTime());
 
-  const facility = b.property.facilityId ? await prisma.facility.findUnique({ where: { id: b.property.facilityId }, select: { name: true } }) : null;
+  const facility = b.property.facilityId ? await prisma.facility.findUnique({ where: { id: b.property.facilityId }, select: { name: true, _count: { select: { properties: true } } } }) : null;
+  const solo = isSolo(facility);
   const isCreator = (b.brokerId ?? b.hostId ?? userId) === userId;
   // Người tạo đơn ghép gửi khách MỘT phiếu chung; các bên khác chỉ thấy phiếu của riêng booking mình
   const groupVoucher = isCreator && siblings.length > 0 && !!b.groupVoucherToken;
-  const members = groupVoucher ? [b, ...siblings].filter((m) => m.status !== "CANCELLED") : [b];
-  const rentalFallback = defaultRentalLabel(members.length ? members : [b]);
+  const shown = multi ? live : [primary];
+  const rentalFallback = defaultRentalLabel(shown.map((m) => ({ ...m, property: { name: m.property.name, solo } })));
   const base = (process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000").replace(/\/$/, "");
   const voucherUrl = `${base}/voucher/${groupVoucher ? b.groupVoucherToken : b.voucherToken}`;
   const canExtra = ["CONFIRMED", "CHECKED_IN", "CHECKED_OUT"].includes(b.status) && (viewer === "HOST" || external);
@@ -70,14 +78,15 @@ export async function BookingDetail({ userId, bookingId, viewer }: { userId: str
   const types = (Object.keys(TYPE_LABEL) as (keyof typeof TYPE_LABEL)[]).map((t) => ({ value: t, label: TYPE_LABEL[t] }));
   const canEdit = (b.brokerId ?? b.hostId) === userId && !["CANCELLED", "CHECKED_OUT"].includes(b.status);
   const backHref = viewer === "HOST" ? "/host/calendar" : "/broker/bookings";
-  const nightly = differingNights(Math.round((b.checkOut.getTime() - b.checkIn.getTime()) / 86_400_000), b.nightlyPrices)
+  const rawNightly = live.map((m) => (Array.isArray(m.nightlyPrices) ? (m.nightlyPrices as { date: string; amount: number }[]) : null));
+  const allNightly = rawNightly.every((n) => n) ? rawNightly[0]!.map((n, i) => ({ date: n.date, amount: rawNightly.reduce((t, r) => t + (r![i]?.amount ?? 0), 0) })) : null;
+  const nightly = differingNights(Math.round((b.checkOut.getTime() - b.checkIn.getTime()) / 86_400_000), allNightly)
     .map((n) => {
       const d = new Date(n.date);
       return { ...n, label: `${["CN", "T2", "T3", "T4", "T5", "T6", "T7"][d.getUTCDay()]} ${String(d.getUTCDate()).padStart(2, "0")}/${String(d.getUTCMonth() + 1).padStart(2, "0")}` };
     });
   const stayBase = parseVoucherConfig(b.property.voucherConfig).stay_times;
   const stay = { checkin_time: b.checkInTime ?? stayBase.checkin_time, checkout_time: b.checkOutTime ?? stayBase.checkout_time };
-  const roomText = b.rooms.map((r) => r.room.name).join(", ") || b.manualRoomInfo || "Nguyên căn";
 
   return (
     <div className="max-w-3xl space-y-6">
@@ -91,32 +100,15 @@ export async function BookingDetail({ userId, bookingId, viewer }: { userId: str
       </div>
 
       <section className="space-y-2 rounded border border-black bg-white p-4 shadow-brutal-sm md:brutal-card">
-        <h2 className="font-bold">Phiếu xác nhận gửi khách{groupVoucher ? " (chung cả đơn)" : ""}</h2>
+        <h2 className="font-bold">Phiếu xác nhận gửi khách{groupVoucher ? " (cả booking)" : ""}</h2>
         <VoucherLinkPanel bookingId={b.id} url={voucherUrl} expiresAt={b.voucherExpiresAt?.toISOString() ?? null} expired={isVoucherExpired(b.voucherExpiresAt)} guestName={b.guestName} propertyName={facility?.name ?? b.property.name} code={b.bookingCode} />
         {isCreator && <Collapse title="Sửa hình thức thuê trên phiếu"><RentalLabelForm bookingId={b.id} value={(groupVoucher ? b.groupRentalLabel : b.rentalLabel) ?? ""} fallback={rentalFallback} /></Collapse>}
       </section>
 
-      {siblings.length > 0 && (
-        <section className="space-y-2 rounded border border-black bg-white p-4">
-          <h2 className="font-semibold">Booking gồm {siblings.length + 1} căn · Tổng {[b, ...siblings].filter((m) => m.status !== "CANCELLED").reduce((t, m) => t + Number(m.guestTotalPrice), 0).toLocaleString("vi-VN")}đ</h2>
-          <p className="text-sm text-muted-foreground">Xác nhận, huỷ và phiếu gửi khách làm chung cho cả đơn; thanh toán ghi nhận ở từng booking.</p>
-          <GroupActions id={b.id} statuses={[b, ...siblings].map((m) => m.status)} />
-          <ul className="space-y-1 text-sm">
-            {siblings.map((s) => (
-              <li key={s.id}>
-                <Link href={`/${viewer === "HOST" ? "host" : "broker"}/bookings/${s.id}`} className="underline">{s.property.name} · {s.bookingType === "ROOMS" ? s.rooms.map((r) => r.room.name).join(", ") : "Nguyên căn"}</Link>
-                {" "}— {STATUS_LABEL[s.status]} · {Number(s.guestTotalPrice).toLocaleString("vi-VN")}đ
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-
       <section className="space-y-2 rounded border border-black bg-white p-4 shadow-brutal-sm md:brutal-card">
         <dl className="text-sm">
-          <Row k="Căn" v={b.property.name} />
-          {facility && facility.name !== b.property.name && <Row k="Cơ sở" v={facility.name} />}
-          <Row k="Hạng phòng" v={roomText || "—"} />
+          <Row k="Cơ sở" v={facility?.name ?? b.property.name} />
+          <Row k="Thuê" v={rentalFallback} />
           <Row k="Nhận → trả phòng" v={`${stay.checkin_time} ${formatDateVi(b.checkIn)} → ${stay.checkout_time} ${formatDateVi(b.checkOut)}`} />
           <Row k="Số khách" v={guestsText(b.guestCount, b.childCount)} />
           {b.guestPhone && <Row k="SĐT khách" v={b.guestPhone} />}
@@ -126,8 +118,8 @@ export async function BookingDetail({ userId, bookingId, viewer }: { userId: str
           {b.guestNote && <Row k="Ghi chú" v={b.guestNote} />}
         </dl>
         <div className="flex flex-wrap items-center gap-2">
-          <BookingActions id={b.id} status={b.status} />
-          {canEdit && <BookingEditButton bookingId={b.id} init={{ guestName: b.guestName, guestPhone: b.guestPhone ?? "", guestCount: b.guestCount, childCount: b.childCount, guestNote: b.guestNote ?? "", manualRoomInfo: b.manualRoomInfo ?? "", external, checkInTime: stay.checkin_time, checkOutTime: stay.checkout_time, price: { checkIn: b.checkIn.toISOString().slice(0, 10), checkOut: b.checkOut.toISOString().slice(0, 10), total: Number(b.guestTotalPrice), hostNet: Number(b.hostNetPrice), nightly: Array.isArray(b.nightlyPrices) ? (b.nightlyPrices as { amount: number }[]).map((n) => n.amount) : null, asBroker: b.brokerId === userId } }} />}
+          {multi ? <GroupActions id={b.id} statuses={members0.map((m) => m.status)} /> : <BookingActions id={b.id} status={b.status} />}
+          {canEdit && <BookingEditButton bookingId={b.id} init={{ guestName: b.guestName, guestPhone: b.guestPhone ?? "", guestCount: b.guestCount, childCount: b.childCount, guestNote: b.guestNote ?? "", manualRoomInfo: b.manualRoomInfo ?? "", external, checkInTime: stay.checkin_time, checkOutTime: stay.checkout_time, price: { checkIn: b.checkIn.toISOString().slice(0, 10), checkOut: b.checkOut.toISOString().slice(0, 10), total: sumOf("guestTotalPrice"), hostNet: sumOf("hostNetPrice"), nightly: allNightly ? allNightly.map((n) => n.amount) : null, asBroker: b.brokerId === userId } }} />}
           {hasBoth && (
             <form action={openBookingChatAction.bind(null, b.id, viewer)}>
               <button type="submit" className="brutal-btn inline-flex h-9 items-center bg-white px-3 text-sm text-black">💬 Chat về booking</button>
@@ -135,6 +127,19 @@ export async function BookingDetail({ userId, bookingId, viewer }: { userId: str
           )}
         </div>
       </section>
+
+      {multi && (
+        <Collapse title={`Từng căn (${members0.length})`} hint="Giá từng căn; huỷ riêng một căn ở đây">
+          <ul className="divide-y divide-black/20 text-sm">
+            {members0.map((m) => (
+              <li key={m.id} className="space-y-2 py-2">
+                <div><b>{m.property.name}</b> · {m.rooms.map((r) => r.room.name).join(", ") || "Nguyên căn"} — {STATUS_LABEL[m.status]} · {formatVnd(m.guestTotalPrice)}</div>
+                <BookingActions id={m.id} status={m.status} />
+              </li>
+            ))}
+          </ul>
+        </Collapse>
+      )}
 
       <section className="space-y-2 rounded border border-black bg-white p-4 shadow-brutal-sm md:brutal-card">
         <h2 className="font-bold">Tài chính</h2>
@@ -145,10 +150,10 @@ export async function BookingDetail({ userId, bookingId, viewer }: { userId: str
         </dl>
         <Collapse title="Xem chi tiết tiền" hint="Tiền phòng, phụ thu, công nợ">
         <dl className="divide-y divide-black/20 text-sm">
-          <Row k="Tiền phòng (khách trả)" v={formatVnd(b.guestTotalPrice)} />
+          <Row k="Tiền phòng (khách trả)" v={formatVnd(sumOf("guestTotalPrice"))} />
           {nightly.map((n) => <Row key={n.date} k={`  ${n.label}`} v={formatVnd(n.amount)} />)}
           {l.addonsGuest > 0 && <Row k="Dịch vụ đi kèm" v={formatVnd(l.addonsGuest)} />}
-          {Number(b.extraFees) > 0 && <Row k="Phụ thu" v={formatVnd(b.extraFees)} />}
+          {sumOf("extraFees") > 0 && <Row k="Phụ thu" v={formatVnd(sumOf("extraFees"))} />}
           <Row k="Tổng khách phải trả" v={formatVnd(l.guestPayable)} strong />
           <Row k="Khách đã thanh toán (đã trừ hoàn tiền)" v={formatVnd(l.guestPaid)} />
           {l.guestRefunded > 0 && <Row k="  Đã hoàn lại cho khách" v={formatVnd(l.guestRefunded)} />}
@@ -163,7 +168,7 @@ export async function BookingDetail({ userId, bookingId, viewer }: { userId: str
               </>
             ) : (
               <>
-                <Row k="Giá Net" v={formatVnd(b.hostNetPrice)} />
+                <Row k="Giá Net" v={formatVnd(sumOf("hostNetPrice"))} />
                 <Row k="Hoa hồng của bạn" v={formatVnd(l.commission)} strong />
                 <Row k="  Đã nhận" v={formatVnd(l.commissionRealized)} />
                 <Row k="  Chờ nhận" v={formatVnd(l.commissionPending)} />
@@ -189,7 +194,7 @@ export async function BookingDetail({ userId, bookingId, viewer }: { userId: str
       </section>
 
       {negotiable && (
-        <Collapse title="Đổi giá Net" hint="Đề xuất hoặc phản hồi giá" open={!!netCard}>
+        <Collapse title="Đổi giá Net" hint={multi ? `Riêng ${b.property.name}` : "Đề xuất hoặc phản hồi giá"} open={!!netCard}>
           {netCard ? (
             <div className="space-y-1 text-sm">
               <p>{netCard.meta.proposedBy === "BROKER" ? "CTV đề xuất" : "Chủ nhà đề xuất giá chốt"}: <span className="money-num text-muted-foreground line-through">{formatVnd(netCard.meta.old_net_price)}</span> → <b className="money-num">{formatVnd(netCard.meta.proposed_net_price)}</b></p>
@@ -203,33 +208,33 @@ export async function BookingDetail({ userId, bookingId, viewer }: { userId: str
           </Collapse>
       )}
 
-        <Collapse title="Dịch vụ đi kèm" hint={b.addons.length ? `${b.addons.length} dịch vụ` : "Chưa có"}>
-        {b.addons.length === 0 ? <p className="text-sm text-muted-foreground">Chưa có dịch vụ.</p> : (
+        <Collapse title="Dịch vụ đi kèm" hint={addons.length ? `${addons.length} dịch vụ` : "Chưa có"}>
+        {addons.length === 0 ? <p className="text-sm text-muted-foreground">Chưa có dịch vụ.</p> : (
           <ul className="divide-y divide-black rounded border border-black bg-white">
-            {b.addons.map((a) => (
+            {addons.map((a) => (
               <li key={a.id} className="flex items-center justify-between gap-2 p-3 text-sm">
                 <div>
                   <div className="font-medium">{a.serviceName} × {a.quantity}</div>
                   <div className="money-num text-muted-foreground">Bán {formatVnd(a.guestPrice)} · Net {formatVnd(a.netPrice)}</div>
                 </div>
-                {b.status !== "CANCELLED" && <DeleteAddonButton bookingId={b.id} addonId={a.id} />}
+                {b.status !== "CANCELLED" && <DeleteAddonButton bookingId={a.bookingId} addonId={a.id} />}
               </li>
             ))}
           </ul>
         )}
-        {b.status !== "CANCELLED" && <AddonForm bookingId={b.id} />}
+        {primary.status !== "CANCELLED" && <AddonForm bookingId={primary.id} />}
         </Collapse>
 
       {canExtra && (
-        <Collapse title="Phụ thu khi trả phòng" hint={Number(b.extraFees) > 0 ? formatVnd(b.extraFees) : "Chưa có"}>
-          <ExtraFeeForm bookingId={b.id} current={Number(b.extraFees)} />
+        <Collapse title="Phụ thu khi trả phòng" hint={sumOf("extraFees") > 0 ? formatVnd(sumOf("extraFees")) : "Chưa có"}>
+          <ExtraFeeForm bookingId={primary.id} current={Number(primary.extraFees)} />
           </Collapse>
       )}
 
-        <Collapse title="Thu tiền và giao dịch" hint={b.transactions.length ? `${b.transactions.length} giao dịch` : "Ghi nhận tiền khách trả"} open={b.transactions.some((t) => t.status === "PENDING_CONFIRM")}>
-        {b.transactions.length === 0 ? <p className="text-sm text-muted-foreground">Chưa có giao dịch.</p> : (
+        <Collapse title="Thu tiền, cọc" hint={txs.length ? `${txs.length} lần thu` : multi ? "Thu một lần cho cả booking" : "Ghi nhận tiền khách trả"} open={txs.some((t) => t.status === "PENDING_CONFIRM")}>
+        {txs.length === 0 ? <p className="text-sm text-muted-foreground">Chưa có giao dịch.</p> : (
           <ul className="divide-y divide-black rounded border border-black bg-white">
-            {b.transactions.map((t) => {
+            {txs.map((t) => {
               const dir = `${t.payerRole}>${t.receiverRole}` as keyof typeof DIR_LABEL;
               const mine = t.status === "PENDING_CONFIRM" && confirmerRole(t) === viewer; // hoàn tiền cho khách: bên TRẢ xác nhận
               return (
@@ -249,7 +254,7 @@ export async function BookingDetail({ userId, bookingId, viewer }: { userId: str
             })}
           </ul>
         )}
-        <TransactionForm bookingId={b.id} directions={dirs} types={types} r2Ready={r2Configured()} />
+        <TransactionForm bookingId={primary.id} directions={dirs} types={types} r2Ready={r2Configured()} />
         </Collapse>
     </div>
   );

@@ -45,13 +45,16 @@ async function mustConv(userId: string, convId: string): Promise<Loaded> {
 async function toDtos(rows: (Prisma.MessageGetPayload<{ include: { sender: { select: { fullName: true } } } }>)[]): Promise<MessageDto[]> {
   const txIds = rows.filter((r) => r.msgType === "ACTION_BILL_UPLOAD").map((r) => (r.metadata as { transactionId?: string } | null)?.transactionId).filter((x): x is string => !!x);
   const txs = txIds.length ? await prisma.transaction.findMany({ where: { id: { in: txIds } } }) : [];
+  // Một lần thu chia cho nhiều căn: thẻ bill hiện tổng số tiền
+  const groupIds = txs.map((t) => t.groupTxId).filter((x): x is string => !!x);
+  const totals = new Map(groupIds.length ? (await prisma.transaction.groupBy({ by: ["groupTxId"], where: { groupTxId: { in: groupIds } }, _sum: { amount: true } })).map((g) => [g.groupTxId, Number(g._sum.amount)]) : []);
   const byId = new Map(txs.map((t) => [t.id, t]));
   return rows.map((r) => {
     let metadata = (r.metadata ?? null) as Record<string, unknown> | null;
     if (r.msgType === "ACTION_BILL_UPLOAD" && metadata) {
       const t = byId.get(String(metadata.transactionId));
       // Trạng thái giao dịch lấy từ DB (luôn mới nhất), không lấy từ bản chụp lúc đăng thẻ
-      metadata = { ...metadata, tx: t ? { amount: Number(t.amount), status: t.status, txType: t.txType, payerRole: t.payerRole, receiverRole: t.receiverRole, billImageUrl: t.billImageUrl } : null };
+      metadata = { ...metadata, tx: t ? { amount: totals.get(t.groupTxId) ?? Number(t.amount), status: t.status, txType: t.txType, payerRole: t.payerRole, receiverRole: t.receiverRole, billImageUrl: t.billImageUrl } : null };
     }
     return { id: r.id, conversationId: r.conversationId, senderId: r.senderId, senderName: r.sender?.fullName ?? null, msgType: r.msgType, content: r.content, metadata, createdAt: r.createdAt.toISOString() };
   });

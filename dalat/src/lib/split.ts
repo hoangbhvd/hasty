@@ -26,3 +26,17 @@ export function splitNightly(nightly: number[], totals: number[]): number[][] | 
   out.push(nightly.map((n, d) => n - sum(out.map((r) => r[d]))));
   return out.some((r) => r.some((x) => x < 0)) ? null : out;
 }
+
+/** Phân bổ `amount` theo mức còn có thể nhận của từng căn (`caps`): không vượt mức khi đủ chỗ; vượt tổng mức thì phần dư vào căn lớn nhất. */
+export function allocate(amount: number, caps: number[]): number[] {
+  const w = caps.map((c) => Math.max(c, 0));
+  const all = sum(w);
+  const biggest = w.indexOf(Math.max(...w));
+  if (all === 0) return w.map((_, i) => (i === 0 ? amount : 0));
+  const within = Math.min(amount, all);
+  const out = w.map((c) => Math.floor((within * c) / all));
+  let left = within - sum(out);
+  for (let i = 0; left > 0; i = (i + 1) % out.length) if (out[i] < w[i]) { out[i]++; left--; }
+  out[biggest] += amount - within;
+  return out;
+}

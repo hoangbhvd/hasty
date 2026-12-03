@@ -5,6 +5,7 @@ import { requireUser } from "@/lib/session";
 import { calendarWhere } from "@/lib/availability";
 import { addDays, todayVn } from "@/lib/format";
 import { roomLabel } from "@/lib/room-label";
+import { placeName } from "@/lib/rental-label";
 import { parseMonth } from "@/lib/calendar-month";
 import { MonthNav } from "@/components/month-nav";
 import { MonthGrid } from "@/components/month-grid";
@@ -17,7 +18,7 @@ export default async function HostCalendarPage({ searchParams }: { searchParams:
   const properties = await prisma.property.findMany({
     where: { sourceType: "HOST_MANAGED", hostId: user.id },
     orderBy: { name: "asc" },
-    include: { rooms: { orderBy: { name: "asc" } } },
+    include: { rooms: { orderBy: { name: "asc" } }, facility: { select: { name: true, _count: { select: { properties: true } } } } },
   });
   if (properties.length === 0) {
     return (
@@ -61,7 +62,7 @@ export default async function HostCalendarPage({ searchParams }: { searchParams:
         {properties.map((p) => (
           <Link key={p.id} href={nav(month, p.id)} role="tab" aria-selected={p.id === property.id}
             className={`h-10 rounded-full border border-black px-4 text-sm leading-10 text-black ${p.id === property.id ? "bg-primary font-semibold" : "bg-white hover:bg-muted"}`}>
-            {p.name}
+            {placeName(p)}
           </Link>
         ))}
       </div>
