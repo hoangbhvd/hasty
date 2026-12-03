@@ -146,7 +146,7 @@ export async function addUnitAction(f: FormData) {
   const pid = str(f, "property_id");
   await run(`/owner/${pid}/rooms`, async () => {
     const name = str(f, "name");
-    if (!name) throw new Error("Nhập tên phòng.");
+    if (!name) throw new Error("Nhập tên phòng/căn.");
     await withUser(uid, (q) => q("insert into units(property_id,name,capacity,description,min_nights) values ($1,$2,$3,$4,$5)",
       [pid, name, num(f, "capacity") || 2, str(f, "description") || null, Math.min(60, num(f, "min_nights") || 1)]));
   });
@@ -157,7 +157,7 @@ export async function updateUnitAction(f: FormData) {
   const pid = str(f, "property_id");
   await run(`/owner/${pid}/rooms`, async () => {
     const name = str(f, "name");
-    if (!name) throw new Error("Nhập tên phòng.");
+    if (!name) throw new Error("Nhập tên phòng/căn.");
     await withUser(uid, (q) => q(
       "update units set name=$2, capacity=$3, description=$4, min_nights=$5, active=$6 where id=$1",
       [str(f, "unit_id"), name, num(f, "capacity") || 2, str(f, "description") || null, Math.min(60, num(f, "min_nights") || 1), f.get("active") === "on"]));
@@ -172,7 +172,7 @@ export async function deleteUnitAction(f: FormData) {
       await withUser(uid, (q) => q("delete from units where id=$1", [str(f, "unit_id")]));
     } catch (e) {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      if ((e as any)?.code === "23503") throw new Error("Phòng đã có booking nên không xoá được. Hãy tắt “Đang bán” để ẩn phòng.");
+      if ((e as any)?.code === "23503") throw new Error("Phòng/căn đã có booking nên không xoá được. Hãy tắt “Đang bán” để ẩn đi.");
       throw e;
     }
   });

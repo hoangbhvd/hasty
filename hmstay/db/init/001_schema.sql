@@ -58,7 +58,7 @@ create table properties (
   created_at timestamptz not null default now()
 );
 
--- Đơn vị bán được: 1 phòng, hoặc nguyên căn (rental_mode = 'whole' -> chỉ 1 unit)
+-- Đơn vị bán được: 1 phòng (rental_mode = 'room') hoặc 1 căn thuê trọn (rental_mode = 'whole', một cơ sở có thể nhiều căn)
 create table units (
   id uuid primary key default gen_random_uuid(),
   property_id uuid not null references properties(id) on delete cascade,
