@@ -16,12 +16,10 @@ const WD = ["T2", "T3", "T4", "T5", "T6", "T7", "CN"];
  * Booking là MỘT THANH liền chạy qua các đêm nó chiếm (ngày check-in → đêm trước ngày check-out).
  * Khi thanh vắt sang tuần sau thì tiếp tục ở hàng dưới (đầu thanh phẳng + mũi tên ‹ ›, nhắc lại tên khách).
  */
-export function MonthGrid({ month, today, items, newHref, canCreate }: {
+export function MonthGrid({ month, today, items, newHref }: {
   month: string; today: string; items: GridItem[];
-  /** Có thì ngày trống (từ hôm nay trở đi, không có đêm nào bị chiếm) bấm được để tạo booking bắt đầu ngày đó. */
+  /** Có thì mọi ngày từ hôm nay trở đi bấm được để tạo booking bắt đầu ngày đó (ngày đã có booking hiện thêm nút + cạnh số ngày). */
   newHref?: (date: string) => string;
-  /** Ghi đè điều kiện "ngày trống" (mặc định: không booking nào chiếm đêm đó) — dùng khi lịch gộp nhiều căn. */
-  canCreate?: (date: string) => boolean;
 }) {
   const first = new Date(`${month}-01T00:00:00Z`);
   const [y, m] = month.split("-").map(Number);
@@ -66,7 +64,7 @@ export function MonthGrid({ month, today, items, newHref, canCreate }: {
             const date = inMonth ? toDateOnly(new Date(first.getTime() + (p - lead) * DAY)) : "";
             const cell = `min-h-16 border-r border-black/15 last:border-r-0 md:min-h-24 ${!inMonth ? "bg-muted/40" : c >= 5 ? "bg-secondary/15" : ""}`;
             const style = { gridColumn: c + 1, gridRow: `1 / span ${laneCount + 2}` };
-            return newHref && inMonth && date >= today && (canCreate ? canCreate(date) : !busyPos.has(p))
+            return newHref && inMonth && date >= today && !busyPos.has(p)
               ? (
                 <Link key={c} role="gridcell" href={newHref(date)} style={style} aria-label={`Tạo booking từ ngày ${date.slice(8)}/${date.slice(5, 7)}`}
                   className={`${cell} group flex items-end justify-end p-1 hover:bg-primary/25 focus-visible:bg-primary/25`}>
@@ -80,8 +78,13 @@ export function MonthGrid({ month, today, items, newHref, canCreate }: {
             if (p < lo || p > hi) return null;
             const s = toDateOnly(new Date(first.getTime() + (p - lead) * DAY));
             return (
-              <div key={`n${c}`} style={{ gridColumn: c + 1, gridRow: 1 }} className="pointer-events-none z-[1] p-0.5 md:p-1">
+              <div key={`n${c}`} style={{ gridColumn: c + 1, gridRow: 1 }} className="pointer-events-none z-[3] flex items-start justify-between gap-0.5 p-0.5 md:p-1">
                 <span className={`money-num text-[11px] font-semibold md:text-xs ${s === today ? "inline-block rounded-full bg-primary px-1.5" : ""}`}>{Number(s.slice(8))}</span>
+                {/* ngày đã có booking (còn phòng khác, hoặc cần ghi thêm): thanh booking che ô nên đặt nút + cạnh số ngày */}
+                {newHref && s >= today && busyPos.has(p) && (
+                  <Link href={newHref(s)} aria-label={`Tạo booking từ ngày ${s.slice(8)}/${s.slice(5, 7)}`}
+                    className="pointer-events-auto grid size-5 place-items-center rounded border border-black bg-white text-sm leading-none font-bold hover:bg-primary">+</Link>
+                )}
               </div>
             );
           })}

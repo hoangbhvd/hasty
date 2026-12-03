@@ -3,6 +3,7 @@
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ActionButton } from "@/components/action-button";
+import { StayDates } from "@/components/stay-dates";
 import { Field, Select } from "@/components/form-fields";
 import { AREA_LABEL, ROAD_LABEL, enumOptions } from "@/lib/labels";
 import { useSafeForm } from "@/lib/use-safe-form";
@@ -14,8 +15,7 @@ export function NewRequestForm({ minDate }: { minDate: string }) {
     <form ref={ref} onSubmit={onSubmit} className="space-y-3 rounded border border-black bg-white p-4 shadow-brutal-sm md:brutal-card">
       <h2 className="font-bold">🔥 Tìm phòng gấp</h2>
       <div className="grid gap-3 sm:grid-cols-3">
-        <Field label="Check-in" htmlFor="r-in"><Input id="r-in" name="checkIn" type="date" min={minDate} className="h-11 text-base" required /></Field>
-        <Field label="Check-out" htmlFor="r-out"><Input id="r-out" name="checkOut" type="date" min={minDate} className="h-11 text-base" required /></Field>
+        <StayDates prefix="r-" min={minDate} />
         <Field label="Số khách" htmlFor="r-g"><Input id="r-g" name="guestCount" type="number" min="1" defaultValue={2} className="h-11 text-base" required /></Field>
         <Field label="Khu vực" htmlFor="r-a"><Select id="r-a" name="area" options={[{ value: "", label: "Bất kỳ" }, ...enumOptions(AREA_LABEL)]} /></Field>
         <Field label="Xe cần vào được" htmlFor="r-r"><Select id="r-r" name="roadAccess" options={[{ value: "", label: "Bất kỳ" }, ...enumOptions(ROAD_LABEL)]} /></Field>

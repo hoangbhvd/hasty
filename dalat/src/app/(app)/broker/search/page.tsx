@@ -7,6 +7,7 @@ import { freeRoomIds, wholeUnitAvailable } from "@/lib/availability";
 import { addDays, formatVnd, parseDateOnly, todayVn } from "@/lib/format";
 import { AREA_LABEL, ROAD_LABEL, SLOPE_LABEL, enumOptions } from "@/lib/labels";
 import { AreaEnum } from "@/lib/validators";
+import { StayDates } from "@/components/stay-dates";
 import { Field, Select } from "@/components/form-fields";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -91,8 +92,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
       <p><Link href="/broker/book-group" className="font-semibold underline">Khách đặt nhiều căn? Tạo booking ghép →</Link></p>
       <form method="GET" className="space-y-4 rounded border border-black bg-white p-4">
         <div className="grid gap-3 sm:grid-cols-3">
-          <Field label="Check-in" htmlFor="checkIn"><Input id="checkIn" name="checkIn" type="date" min={todayVn()} defaultValue={defaultIn} className="h-11 text-base" required /></Field>
-          <Field label="Check-out" htmlFor="checkOut"><Input id="checkOut" name="checkOut" type="date" min={todayVn()} defaultValue={sp.checkOut ?? addDays(defaultIn, 1)} className="h-11 text-base" required /></Field>
+          <StayDates key={`${defaultIn}-${sp.checkOut}`} min={todayVn()} defaultIn={defaultIn} defaultOut={sp.checkOut ?? addDays(defaultIn, 1)} />
           <Field label="Số khách" htmlFor="guests"><Input id="guests" name="guests" type="number" min="1" inputMode="numeric" defaultValue={sp.guests} className="h-11 text-base" /></Field>
         </div>
         <details open={!!(sp.area || sp.road || sp.slope || sp.maxNet || sp.bbq || sp.ac || sp.pet || sp.karaoke)}>

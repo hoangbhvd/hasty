@@ -8,10 +8,10 @@ export type NavItem = {
   badge?: "chat";
 };
 
-/** Hai chức năng chính là Lịch (theo ngày) và Booking (mục có `bottom`); mọi mục khác ẩn trong nút bật "Chức năng khác". */
+/** Hai chức năng chính là Lịch và Booking (mục có `bottom`); mọi mục khác ẩn trong nút bật "Chức năng khác". */
 export const NAV: Record<Mode, NavItem[]> = {
   host: [
-    { href: "/host/calendar", label: "Lịch (theo ngày)", icon: CalendarDays, ready: true, bottom: 1 },
+    { href: "/host/calendar", label: "Lịch", icon: CalendarDays, ready: true, bottom: 1 },
     { href: "/host/bookings", label: "Booking", icon: ClipboardList, ready: true, bottom: 2 },
     { href: "/host", label: "Tổng quan", icon: LayoutDashboard, ready: true },
     { href: "/host/properties", label: "Cơ sở & căn", icon: Building2, ready: true },
@@ -21,7 +21,7 @@ export const NAV: Record<Mode, NavItem[]> = {
     { href: "/host/finance", label: "Tài chính", icon: Wallet, ready: true },
   ],
   broker: [
-    { href: "/broker/calendar", label: "Lịch (theo ngày)", icon: CalendarDays, ready: true, bottom: 1 },
+    { href: "/broker/calendar", label: "Lịch", icon: CalendarDays, ready: true, bottom: 1 },
     { href: "/broker/bookings", label: "Booking", icon: ClipboardList, ready: true, bottom: 2 },
     { href: "/broker/overview", label: "Tổng quan", icon: LayoutDashboard, ready: true },
     { href: "/broker/search", label: "Tìm phòng", icon: Search, ready: true },

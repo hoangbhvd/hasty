@@ -4,8 +4,8 @@ import { buildQuote, fetchOccupying, specialRows } from "@/lib/bookings";
 import { freeRoomIds, wholeUnitAvailable } from "@/lib/availability";
 import { effectiveAccess } from "@/lib/staff";
 import { parseDateOnly, todayVn } from "@/lib/format";
+import { StayDates } from "@/components/stay-dates";
 import { Field, Select } from "@/components/form-fields";
-import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { GroupBookingForm, type GroupProperty } from "@/components/group-booking-form";
 
@@ -80,8 +80,7 @@ export async function GroupBookingPlanner({
           </Field>
         )}
         <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="Check-in" htmlFor="checkIn"><Input id="checkIn" name="checkIn" type="date" min={as === "BROKER" ? todayVn() : undefined} defaultValue={params.checkIn} className="h-11 text-base" required /></Field>
-          <Field label="Check-out" htmlFor="checkOut"><Input id="checkOut" name="checkOut" type="date" defaultValue={params.checkOut} className="h-11 text-base" required /></Field>
+          <StayDates key={`${params.checkIn}-${params.checkOut}`} min={as === "BROKER" ? todayVn() : undefined} defaultIn={params.checkIn} defaultOut={params.checkOut} />
         </div>
         <Button type="submit" variant="outline" className="h-11">Xem căn, phòng còn trống</Button>
       </form>

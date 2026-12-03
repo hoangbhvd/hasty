@@ -3,8 +3,8 @@ import { getBrokerVisibleProperty, getHostProperty } from "@/lib/access";
 import { buildQuote, fetchOccupying, specialRows } from "@/lib/bookings";
 import { freeRoomIds, roomsAvailable, wholeUnitAvailable } from "@/lib/availability";
 import { formatVnd, parseDateOnly, todayVn } from "@/lib/format";
+import { StayDates } from "@/components/stay-dates";
 import { Field, Select } from "@/components/form-fields";
-import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { parseVoucherConfig } from "@/lib/voucher-config";
 import { BookingCreateForm } from "@/components/booking-create-form";
@@ -109,8 +109,7 @@ export async function BookingPlanner({
           <input type="hidden" name="propertyId" value={propertyId ?? ""} />
         )}
         <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="Check-in" htmlFor="checkIn"><Input id="checkIn" name="checkIn" type="date" min={as === "BROKER" && !external ? todayVn() : undefined} defaultValue={params.checkIn} className="h-11 text-base" required /></Field>
-          <Field label="Check-out" htmlFor="checkOut"><Input id="checkOut" name="checkOut" type="date" defaultValue={params.checkOut} className="h-11 text-base" required /></Field>
+          <StayDates key={`${params.checkIn}-${params.checkOut}`} min={as === "BROKER" && !external ? todayVn() : undefined} defaultIn={params.checkIn} defaultOut={params.checkOut} />
         </div>
         {property && property.allowWholeUnit && property.allowIndividualRooms && (
           <Field label="Hình thức" htmlFor="type">

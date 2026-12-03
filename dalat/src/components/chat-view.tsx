@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Modal } from "@/components/modal";
 import { ActionButton } from "@/components/action-button";
 import { Check, Field, Select } from "@/components/form-fields";
+import { StayDates } from "@/components/stay-dates";
 import { BillCard, HoldRequestCard, MediaPackCard, NetPriceCard } from "@/components/chat-cards";
 import { getSocket } from "@/lib/socket-client";
 import { useUnread } from "@/components/realtime-provider";
@@ -34,8 +35,7 @@ function HoldForm({ convId, options, onDone }: { convId: string; options: HoldOp
     <form ref={ref} onSubmit={onSubmit} className="space-y-3">
       <Field label="Căn" htmlFor="h-prop"><Select id="h-prop" name="propertyId" value={pid} onChange={(e) => setPid(e.target.value)} options={options.map((o) => ({ value: o.id, label: o.name }))} /></Field>
       <div className="grid grid-cols-2 gap-3">
-        <Field label="Check-in" htmlFor="h-in"><Input id="h-in" name="checkIn" type="date" className="h-11 text-base" required /></Field>
-        <Field label="Check-out" htmlFor="h-out"><Input id="h-out" name="checkOut" type="date" className="h-11 text-base" required /></Field>
+        <StayDates prefix="h-" />
       </div>
       {p?.allowWhole && p.allowRooms && (
         <Field label="Hình thức" htmlFor="h-type"><Select id="h-type" value={type} onChange={(e) => setType(e.target.value as "WHOLE_UNIT" | "ROOMS")} options={[{ value: "WHOLE_UNIT", label: "Nguyên căn" }, { value: "ROOMS", label: "Phòng lẻ" }]} /></Field>

@@ -76,9 +76,11 @@ export default async function BrokerCalendarPage({ searchParams }: { searchParam
             <Link href={href(selected)} className="text-sm underline">Đóng</Link>
           </div>
           <ul className="grid gap-2 sm:grid-cols-2">
-            {shown.map((p) => freeOn(p.id, pick)
-              ? <li key={p.id}><Link href={`/broker/book/${p.id}?checkIn=${pick}&checkOut=${addDays(pick, 1)}`} className="flex h-11 items-center brutal-btn bg-primary px-3 text-sm text-black">{p.name}</Link></li>
-              : <li key={p.id} className="flex h-11 items-center rounded border border-dashed border-black px-3 text-sm text-black/50 line-through" title="Đêm này đã có người đặt">{p.name}</li>)}
+            {shown.map((p) => (
+              <li key={p.id}><Link href={`/broker/book/${p.id}?checkIn=${pick}&checkOut=${addDays(pick, 1)}`} className={`flex h-11 items-center justify-between gap-2 brutal-btn px-3 text-sm text-black ${freeOn(p.id, pick) ? "bg-primary" : "bg-white"}`}>
+                {p.name}{!freeOn(p.id, pick) && <span className="text-xs text-black/60">đã có booking</span>}
+              </Link></li>
+            ))}
           </ul>
         </section>
       )}
@@ -86,7 +88,7 @@ export default async function BrokerCalendarPage({ searchParams }: { searchParam
       {shown.length === 0
         ? <p className="rounded border border-dashed border-black p-6 text-center text-sm text-muted-foreground">Chưa chọn homestay nào. Bấm tên homestay ở trên để hiện cột trên lịch.</p>
         : view === "grid"
-        ? <MonthGrid month={month} today={today} newHref={shown.length === 1 ? (d) => `/broker/book/${shown[0].id}?checkIn=${d}&checkOut=${addDays(d, 1)}` : (d) => href(selected, month, view, d)} canCreate={(d) => shown.some((p) => freeOn(p.id, d))} items={blocks.map((b, k) => {
+        ? <MonthGrid month={month} today={today} newHref={shown.length === 1 ? (d) => `/broker/book/${shown[0].id}?checkIn=${d}&checkOut=${addDays(d, 1)}` : (d) => href(selected, month, view, d)} items={blocks.map((b, k) => {
             const name = all.find((x) => x.id === b.propertyId)?.name ?? "";
             const busy = b.guestName === null;
             const who = `${b.rooms}: ${b.guestName}`;
