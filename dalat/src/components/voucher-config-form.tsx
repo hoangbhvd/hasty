@@ -70,7 +70,7 @@ function BlockOrderEditor({ order, onChange, boutique }: { order: BlockId[]; onC
   );
 }
 
-function LogoUploader({ propertyId, value, onChange, r2Ready }: { propertyId: string; value: string; onChange: (url: string) => void; r2Ready: boolean }) {
+function LogoUploader({ facilityId, value, onChange, r2Ready }: { facilityId: string; value: string; onChange: (url: string) => void; r2Ready: boolean }) {
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
@@ -78,12 +78,12 @@ function LogoUploader({ propertyId, value, onChange, r2Ready }: { propertyId: st
     setBusy(true); setError(undefined);
     try {
       const { blob, type } = await compressImage(file, { maxW: 400, maxH: 400, png: true });
-      const res = await fetch("/api/media/presign", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kind: "logo", propertyId, contentType: type, size: blob.size }) });
+      const res = await fetch("/api/media/presign", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kind: "logo", facilityId, contentType: type, size: blob.size }) });
       const j = await res.json();
       if (!res.ok) throw new Error(j.error ?? "Không tải lên được");
       const put = await fetch(j.uploadUrl, { method: "PUT", headers: { "Content-Type": type }, body: blob });
       if (!put.ok) throw new Error("Tải lên R2 thất bại (kiểm tra CORS của bucket)");
-      const r = await registerLogoAction(propertyId, type);
+      const r = await registerLogoAction(facilityId, type);
       if (r.error || !r.url) throw new Error(r.error ?? "Lỗi");
       onChange(r.url);
     } catch (e) { setError(e instanceof Error ? e.message : "Lỗi tải logo"); } finally { setBusy(false); if (input.current) input.current.value = ""; }
@@ -107,7 +107,7 @@ function LogoUploader({ propertyId, value, onChange, r2Ready }: { propertyId: st
 }
 
 /** Ảnh bìa: tải thẳng từ máy (nén 900px) hoặc chọn từ ảnh của căn; giữ URL trong ô ẩn cover_image_url. */
-function CoverPicker({ propertyId, value, onChange, images, r2Ready }: { propertyId: string; value: string; onChange: (url: string) => void; images: { url: string }[]; r2Ready: boolean }) {
+function CoverPicker({ facilityId, value, onChange, images, r2Ready }: { facilityId: string; value: string; onChange: (url: string) => void; images: { url: string }[]; r2Ready: boolean }) {
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
@@ -115,12 +115,12 @@ function CoverPicker({ propertyId, value, onChange, images, r2Ready }: { propert
     setBusy(true); setError(undefined);
     try {
       const { blob, type } = await compressImage(file, { maxW: 900, maxH: 1100 });
-      const res = await fetch("/api/media/presign", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kind: "vcover", propertyId, contentType: type, size: blob.size }) });
+      const res = await fetch("/api/media/presign", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kind: "vcover", facilityId, contentType: type, size: blob.size }) });
       const j = await res.json();
       if (!res.ok) throw new Error(j.error ?? "Không tải lên được");
       const put = await fetch(j.uploadUrl, { method: "PUT", headers: { "Content-Type": type }, body: blob });
       if (!put.ok) throw new Error("Tải lên R2 thất bại (kiểm tra CORS của bucket)");
-      const r = await registerVoucherCoverAction(propertyId, type);
+      const r = await registerVoucherCoverAction(facilityId, type);
       if (r.error || !r.url) throw new Error(r.error ?? "Lỗi");
       onChange(r.url);
     } catch (e) { setError(e instanceof Error ? e.message : "Lỗi tải ảnh"); } finally { setBusy(false); if (input.current) input.current.value = ""; }
@@ -143,7 +143,7 @@ function CoverPicker({ propertyId, value, onChange, images, r2Ready }: { propert
       {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
       {images.length > 0 && (
         <>
-          <p className="text-xs text-muted-foreground">Hoặc chọn từ ảnh của căn:</p>
+          <p className="text-xs text-muted-foreground">Hoặc chọn từ ảnh các căn trong cơ sở:</p>
           <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
             {images.map((im) => (
               <button key={im.url} type="button" aria-pressed={value === im.url} onClick={() => onChange(im.url)} className={`relative block aspect-square overflow-hidden rounded border border-black ${value === im.url ? "outline-4 outline-offset-1 outline-black" : ""}`}>
@@ -159,9 +159,9 @@ function CoverPicker({ propertyId, value, onChange, images, r2Ready }: { propert
 }
 
 export function VoucherConfigForm({
-  propertyId, config, images, previews, propertyName = "Homestay của bạn", address = null, r2Ready = false,
+  facilityId, config, images, previews, propertyName = "Homestay của bạn", address = null, r2Ready = false,
 }: {
-  propertyId: string;
+  facilityId: string;
   config: VoucherConfig;
   images: { url: string }[];
   previews: { token: string; label: string }[];
@@ -178,7 +178,7 @@ export function VoucherConfigForm({
     const f = formRef.current;
     if (f) setLive(configFromForm(new FormData(f), { cover: c || null, logo: l || null }));
   };
-  const { state, pending, disabled, ref, onSubmit } = useSafeForm(saveVoucherConfigAction.bind(null, propertyId));
+  const { state, pending, disabled, ref, onSubmit } = useSafeForm(saveVoucherConfigAction.bind(null, facilityId));
   const [sel, setSel] = useState(previews[0]?.token ?? "");
   const formRef = useRef<HTMLFormElement | null>(null);
   const setRef = (el: HTMLFormElement | null) => { formRef.current = el; ref.current = el; };
@@ -205,7 +205,7 @@ export function VoucherConfigForm({
         </Field>
         <div className="sm:col-span-2">
           <span className="mb-1 block text-sm font-medium">Logo homestay</span>
-          <LogoUploader propertyId={propertyId} value={logo} onChange={(u) => { setLogo(u); recompute(u); }} r2Ready={r2Ready} />
+          <LogoUploader facilityId={facilityId} value={logo} onChange={(u) => { setLogo(u); recompute(u); }} r2Ready={r2Ready} />
         </div>
         <Field label="Vị trí logo" htmlFor="logo_position">
           <Select id="logo_position" name="logo_position" defaultValue={b.logo_position} options={[{ value: "LEFT", label: "Trái" }, { value: "CENTER", label: "Giữa" }, { value: "RIGHT", label: "Phải" }]} />
@@ -227,7 +227,7 @@ export function VoucherConfigForm({
         </Field>
       </div>
 
-      <CoverPicker propertyId={propertyId} value={cover} images={images} r2Ready={r2Ready} onChange={(u) => { setCover(u); recompute(logo, u); }} />
+      <CoverPicker facilityId={facilityId} value={cover} images={images} r2Ready={r2Ready} onChange={(u) => { setCover(u); recompute(logo, u); }} />
 
       <BlockOrderEditor order={order} boutique={isA4Template(live.template_id)} onChange={(o) => { setOrder(o); setTimeout(() => recompute(), 0); }} />
 

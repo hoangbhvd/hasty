@@ -60,6 +60,7 @@ export default async function HostPropertiesPage() {
               ))}
             </ul>
           )}
+          <Link href={`/host/facilities/${f.id}/template`} className="block text-sm font-medium underline">Mẫu phiếu xác nhận</Link>
           <details>
             <summary className="cursor-pointer text-sm font-medium underline">Sửa cơ sở</summary>
             <div className="mt-3 space-y-3">

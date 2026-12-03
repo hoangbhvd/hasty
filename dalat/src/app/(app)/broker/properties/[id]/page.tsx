@@ -135,10 +135,10 @@ export default async function BrokerPropertyPage({ params, searchParams }: { par
         <GalleryManager gallery={gallery} rooms={rooms.map((r) => ({ id: r.id, name: r.name }))} canEdit={external} r2Ready={r2Configured()} coverUrl={p.coverImageUrl} initialKey={sp.album} />
       </section>
 
-      {external && (
-        <Link href={`/broker/properties/${id}/template`} className="flex min-h-12 items-center justify-between gap-3 rounded border border-black bg-white px-4 py-2 hover:bg-muted">
+      {external && p.facilityId && (
+        <Link href={`/broker/facilities/${p.facilityId}/template`} className="flex min-h-12 items-center justify-between gap-3 rounded border border-black bg-white px-4 py-2 hover:bg-muted">
           <span className="font-semibold">Mẫu phiếu xác nhận</span>
-          <span className="text-sm text-muted-foreground">Mở trang riêng →</span>
+          <span className="text-sm text-muted-foreground">Chung cho cả cơ sở →</span>
         </Link>
       )}
 

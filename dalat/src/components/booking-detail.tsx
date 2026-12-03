@@ -85,7 +85,7 @@ export async function BookingDetail({ userId, bookingId, viewer }: { userId: str
       const d = new Date(n.date);
       return { ...n, label: `${["CN", "T2", "T3", "T4", "T5", "T6", "T7"][d.getUTCDay()]} ${String(d.getUTCDate()).padStart(2, "0")}/${String(d.getUTCMonth() + 1).padStart(2, "0")}` };
     });
-  const stayBase = parseVoucherConfig(b.property.voucherConfig).stay_times;
+  const stayBase = parseVoucherConfig(b.property.facility?.voucherConfig).stay_times;
   const stay = { checkin_time: b.checkInTime ?? stayBase.checkin_time, checkout_time: b.checkOutTime ?? stayBase.checkout_time };
 
   return (

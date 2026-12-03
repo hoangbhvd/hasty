@@ -30,9 +30,9 @@ async function loadFonts() {
 const sampleOf = (name: string) => PDFME_FIELDS.find((f) => f.name === name)?.sample ?? "";
 
 export function PdfmeStudio({
-  propertyId, baseUrl, schemas, vars: initialVars, mode, r2Ready, previews,
+  facilityId, baseUrl, schemas, vars: initialVars, mode, r2Ready, previews,
 }: {
-  propertyId: string; baseUrl: string | null; schemas: PdfmeSchema[]; vars: PdfmeVar[]; mode: "TEMPLATE" | "CUSTOM_PDFME"; r2Ready: boolean;
+  facilityId: string; baseUrl: string | null; schemas: PdfmeSchema[]; vars: PdfmeVar[]; mode: "TEMPLATE" | "CUSTOM_PDFME"; r2Ready: boolean;
   previews: { token: string; label: string }[];
 }) {
   const hasBase = !!baseUrl;
@@ -56,7 +56,7 @@ export function PdfmeStudio({
       try {
         const [{ Designer }, { text, image, barcodes }, font, pdf] = await Promise.all([
           import("@pdfme/ui"), import("@pdfme/schemas"), loadFonts(),
-          fetch(`/api/voucher-template/${propertyId}`).then(async (r) => { if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error ?? "Không tải được PDF nền"); return r.arrayBuffer(); }),
+          fetch(`/api/voucher-template/${facilityId}`).then(async (r) => { if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error ?? "Không tải được PDF nền"); return r.arrayBuffer(); }),
         ]);
         if (dead || !box.current) return;
         const initial = schemas.map((s) => ({ ...s, content: s.type === "image" ? IMG_PLACEHOLDER : sampleOf(s.name) }));
@@ -74,7 +74,7 @@ export function PdfmeStudio({
     })();
     return () => { dead = true; designer.current?.destroy?.(); designer.current = null; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [hasBase, propertyId, baseUrl]);
+  }, [hasBase, facilityId, baseUrl]);
 
   async function upload(f: File) {
     setBusy("Đang tải PDF nền…"); setError(undefined); setNote(undefined);
@@ -83,15 +83,15 @@ export function PdfmeStudio({
       if (f.type === "image/png" || f.type === "image/jpeg") bytes = await imageToA4Pdf(bytes, f.type);
       else if (f.type !== "application/pdf") throw new Error("Chỉ nhận PDF, PNG hoặc JPG");
       if ((await pdfPageCount(bytes)) !== 1) throw new Error("PDF nền chỉ được có 1 trang A4");
-      const res = await fetch("/api/media/presign", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kind: "bcpdf", propertyId, contentType: "application/pdf", size: bytes.length }) });
+      const res = await fetch("/api/media/presign", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kind: "bcpdf", facilityId, contentType: "application/pdf", size: bytes.length }) });
       const j = await res.json();
       if (!res.ok) throw new Error(j.error ?? "Không tải lên được");
       const put = await fetch(j.uploadUrl, { method: "PUT", headers: { "Content-Type": "application/pdf" }, body: new Blob([bytes as BlobPart]) });
       if (!put.ok) throw new Error("Tải lên R2 thất bại (kiểm tra CORS của bucket)");
-      const r = await registerPdfmeBaseAction(propertyId);
+      const r = await registerPdfmeBaseAction(facilityId);
       if (r.error) throw new Error(r.error);
       setBusy("Đang tìm biến {{...}} trong PDF…");
-      const d = await detectPdfmeVarsAction(propertyId);
+      const d = await detectPdfmeVarsAction(facilityId);
       if (d.error) throw new Error(d.error);
       applyDetected(d.vars ?? []);
       router.refresh();
@@ -106,7 +106,7 @@ export function PdfmeStudio({
 
   async function rescan() {
     setBusy("Đang quét biến…"); setError(undefined); setNote(undefined);
-    const d = await detectPdfmeVarsAction(propertyId);
+    const d = await detectPdfmeVarsAction(facilityId);
     setBusy(undefined);
     if (d.error) setError(d.error); else applyDetected(d.vars ?? []);
   }
@@ -160,14 +160,14 @@ export function PdfmeStudio({
       fontSize: Number(s.fontSize ?? 12), fontColor: String(s.fontColor ?? "#000000"),
       alignment: (s.alignment as PdfmeSchema["alignment"]) ?? "left", fontName: String(s.fontName ?? "BeVietnamPro"),
     }));
-    const r = await savePdfmeAction(propertyId, out, map);
+    const r = await savePdfmeAction(facilityId, out, map);
     setBusy(undefined);
     if (r.error) setError(r.error); else { setNote("Đã lưu mẫu"); router.refresh(); }
   }
 
   async function setMode(m: "TEMPLATE" | "CUSTOM_PDFME") {
     setBusy("Đang đổi chế độ…"); setError(undefined); setNote(undefined);
-    const r = await setVoucherModeAction(propertyId, m);
+    const r = await setVoucherModeAction(facilityId, m);
     setBusy(undefined);
     if (r.error) setError(r.error); else router.refresh();
   }

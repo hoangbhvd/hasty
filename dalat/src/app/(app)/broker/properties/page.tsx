@@ -75,6 +75,7 @@ export default async function BrokerPropertiesPage() {
                 ))}
               </ul>
             )}
+            <Link href={`/broker/facilities/${f.id}/template`} className="block text-sm font-medium underline">Mẫu phiếu xác nhận</Link>
             <Collapse title="Sửa cơ sở">
               <FacilityForm as="broker" id={f.id} defaults={options.find((x) => x.id === f.id)} />
               {f.properties.length === 0 && <ActionButton action={deleteFacilityAction.bind(null, "broker", f.id)} confirm="Xoá cơ sở này?" className="bg-destructive">Xoá cơ sở</ActionButton>}

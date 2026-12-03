@@ -83,10 +83,10 @@ export default async function EditPropertyPage({ params }: { params: Promise<{ i
           }))}
         />
       </Collapse>
-      <Link href={`/host/properties/${id}/template`} className="flex min-h-12 items-center justify-between gap-3 rounded border border-black bg-white px-4 py-2 hover:bg-muted">
+      {p.facilityId && (<Link href={`/host/facilities/${p.facilityId}/template`} className="flex min-h-12 items-center justify-between gap-3 rounded border border-black bg-white px-4 py-2 hover:bg-muted">
         <span className="font-semibold">Mẫu phiếu xác nhận</span>
-        <span className="text-sm text-muted-foreground">Mở trang riêng →</span>
-      </Link>
+        <span className="text-sm text-muted-foreground">Chung cho cả cơ sở →</span>
+      </Link>)}
       </div>
 
       <section className="border-t pt-6">

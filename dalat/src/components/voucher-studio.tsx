@@ -25,14 +25,14 @@ export function VoucherStudio(props: Props) {
           {c.mode === "CUSTOM_PDFME" && (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded border border-black bg-status-holding p-3 text-sm">
               <span>Phiếu gửi khách hiện đang dùng <b>PDF Canva</b>, không dùng mẫu này.</span>
-              <ActionButton action={() => setVoucherModeAction(props.propertyId, "TEMPLATE")} className="h-10">Dùng mẫu có sẵn</ActionButton>
+              <ActionButton action={() => setVoucherModeAction(props.facilityId, "TEMPLATE")} className="h-10">Dùng mẫu có sẵn</ActionButton>
             </div>
           )}
           <VoucherConfigForm {...props} />
         </>
       ) : (
         <PdfmeStudio
-          propertyId={props.propertyId} baseUrl={c.pdfme_config.base_pdf_url} schemas={c.pdfme_config.schemas} vars={c.pdfme_config.vars} mode={c.mode}
+          facilityId={props.facilityId} baseUrl={c.pdfme_config.base_pdf_url} schemas={c.pdfme_config.schemas} vars={c.pdfme_config.vars} mode={c.mode}
           r2Ready={props.r2Ready ?? false} previews={props.previews}
         />
       )}

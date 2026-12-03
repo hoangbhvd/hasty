@@ -14,6 +14,11 @@ export async function getManagedProperty(userId: string, propertyId: string) {
   });
 }
 
+/** Cơ sở user được quản lý: chủ nhà, hoặc CTV với homestay ngoài. */
+export async function getManagedFacility(userId: string, facilityId: string) {
+  return prisma.facility.findFirst({ where: { id: facilityId, OR: [{ hostId: userId }, { createdByBrokerId: userId }] } });
+}
+
 /** Property chỉ Host sở hữu (dùng cho Host Mode). */
 export async function getHostProperty(userId: string, propertyId: string) {
   return prisma.property.findFirst({

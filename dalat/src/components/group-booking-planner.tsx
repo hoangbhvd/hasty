@@ -86,7 +86,7 @@ export async function GroupBookingPlanner({
     else if (params.type !== "ROOMS" && target.whole?.free) initial[target.id] = { whole: true, rooms: [] };
   }
   const external = bookable.some((p) => p.facility!.id === facility?.id && p.sourceType === "BROKER_EXTERNAL");
-  const first = facility ? await prisma.property.findFirst({ where: { facilityId: facility.id }, orderBy: { name: "asc" }, select: { voucherConfig: true } }) : null;
+  const template = facility ? await prisma.facility.findUnique({ where: { id: facility.id }, select: { voucherConfig: true } }) : null;
 
   return (
     <div className="space-y-5">
@@ -105,7 +105,7 @@ export async function GroupBookingPlanner({
       {datesOk && facility && (list.length === 0
         ? <p className="text-sm text-muted-foreground">Cơ sở chưa có căn nào để đặt.</p>
         : <GroupBookingForm key={`${facility.id}-${params.checkIn}-${params.checkOut}`} as={as} properties={list} initial={initial} intent={params.intent}
-            checkIn={params.checkIn!} checkOut={params.checkOut!} defaultTimes={parseVoucherConfig(first?.voucherConfig).stay_times} />)}
+            checkIn={params.checkIn!} checkOut={params.checkOut!} defaultTimes={parseVoucherConfig(template?.voucherConfig).stay_times} />)}
     </div>
   );
 }

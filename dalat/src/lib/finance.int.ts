@@ -112,8 +112,9 @@ test("voucher: huỷ booking → không còn QR; thanh toán đủ → không c�
 });
 
 test("voucher: cấu hình sai/độc hại bị bỏ, dùng mặc định", async () => {
-  await prisma.property.update({
-    where: { id: hostedProp },
+  const { facilityId } = await prisma.property.findUniqueOrThrow({ where: { id: hostedProp } });
+  await prisma.facility.update({
+    where: { id: facilityId! },
     data: { voucherConfig: { template_id: "HACK", branding: { primary_color: "red;} body{display:none", cover_image_url: "javascript:alert(1)", brand_name: "Cottown" }, blocks: { show_vietqr: "yes" } } },
   });
   const v = (await getVoucherData(hostedToken))!;
@@ -122,6 +123,18 @@ test("voucher: cấu hình sai/độc hại bị bỏ, dùng mặc định", asy
   assert.equal(v.config.branding.cover_image_url, null);
   assert.equal(v.config.branding.brand_name, "Cottown");
   assert.equal(v.config.blocks.show_vietqr, true);
+});
+
+test("voucher: mẫu phiếu thuộc cơ sở, mọi căn trong cơ sở dùng chung", async () => {
+  const first = await prisma.property.findUniqueOrThrow({ where: { id: hostedProp } });
+  const second = await prisma.property.create({ data: { name: "Căn hai", area: first.area, sourceType: "HOST_MANAGED", hostId, facilityId: first.facilityId, baseWeekdayNet: 1, baseWeekendNet: 1 } });
+  await prisma.facility.update({ where: { id: first.facilityId! }, data: { voucherConfig: { branding: { brand_name: "Chung" }, stay_times: { checkin_time: "15:30" } } } });
+  const b = await createBooking({ actorId: hostId, as: "HOST", propertyId: second.id, mode: "CONFIRM", bookingType: "WHOLE_UNIT", roomIds: [], checkIn: d("2033-03-10"), checkOut: d("2033-03-11"), guestName: "K", guestCount: 1, guestTotalPrice: GUEST });
+  for (const token of [hostedToken, b.voucherToken]) {
+    const v = (await getVoucherData(token))!;
+    assert.equal(v.config.branding.brand_name, "Chung");
+    assert.equal(v.config.stay_times.checkin_time, "15:30");
+  }
 });
 
 // ───────────────────────── GIAO DỊCH ─────────────────────────

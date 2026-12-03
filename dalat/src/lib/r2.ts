@@ -64,8 +64,10 @@ export async function deleteObject(key: string) {
 /** Ảnh đại diện (avatar/cover) đã nén ở client: key cố định, ghi đè khi đổi ảnh. */
 export const IMAGE_EXT: Record<string, string> = { "image/webp": "webp", "image/jpeg": "jpg", "image/png": "png" };
 export const avatarKey = (userId: string, ext: string) => `avatars/${userId}.${ext}`;
-export const logoKey = (propertyId: string, ext: string) => `${keyPrefix(propertyId)}logo.${ext}`;
-export const voucherCoverKey = (propertyId: string, ext: string) => `${keyPrefix(propertyId)}voucher-cover.${ext}`;
+/** File của mẫu phiếu xác nhận nằm theo cơ sở. */
+export const facilityPrefix = (facilityId: string) => `facilities/${facilityId}/`;
+export const logoKey = (facilityId: string, ext: string) => `${facilityPrefix(facilityId)}logo.${ext}`;
+export const voucherCoverKey = (facilityId: string, ext: string) => `${facilityPrefix(facilityId)}voucher-cover.${ext}`;
 export const coverKey = (propertyId: string, ext: string) => `properties/${propertyId}/cover.${ext}`;
 
 export async function presignFixed(key: string, contentType: string) {
@@ -77,4 +79,4 @@ export async function presignFixed(key: string, contentType: string) {
   return { key, uploadUrl };
 }
 
-export const bcTemplateKey = (propertyId: string) => `${keyPrefix(propertyId)}bc-template.pdf`;
+export const bcTemplateKey = (facilityId: string) => `${facilityPrefix(facilityId)}bc-template.pdf`;

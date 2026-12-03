@@ -249,6 +249,8 @@ model Facility {
   ownerName         String?  @map("owner_name")
   ownerPhone        String?  @map("owner_phone")
   caretakerPhone    String?  @map("caretaker_phone")
+  /// Mẫu phiếu xác nhận dùng chung cho mọi căn của cơ sở
+  voucherConfig     Json?    @map("voucher_config")
   createdAt         DateTime @default(now()) @map("created_at")
 
   properties Property[]
@@ -298,6 +300,7 @@ model Property {
   galleryToken      String  @unique @default(dbgenerated("gen_random_uuid()")) @map("gallery_token") @db.Uuid
 
   // Mẫu Booking Confirmation riêng của căn (null = dùng mẫu mặc định) — xem lib/voucher-config.ts
+  /// Cũ: mẫu phiếu nay ở Facility.voucherConfig; giữ cột để không mất dữ liệu
   voucherConfig Json? @map("voucher_config")
 
   createdAt DateTime @default(now()) @map("created_at")

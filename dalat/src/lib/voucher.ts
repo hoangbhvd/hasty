@@ -56,7 +56,7 @@ const SELECT = {
   checkIn: true, checkOut: true, checkInTime: true, checkOutTime: true, guestName: true, guestPhone: true, guestCount: true, childCount: true,
   guestTotalPrice: true, nightlyPrices: true, extraFees: true, rentalLabel: true, groupRentalLabel: true,
   hostId: true, brokerId: true, // chỉ dùng nội bộ để tìm SĐT/ngân hàng, KHÔNG trả ra ngoài
-  property: { select: { name: true, facility: { select: { name: true, _count: { select: { properties: true } } } }, address: true, googleMapsUrl: true, checkinGuide: true, houseRules: true, caretakerPhone: true, externalHostPhone: true, voucherConfig: true } },
+  property: { select: { name: true, facility: { select: { name: true, voucherConfig: true, _count: { select: { properties: true } } } }, address: true, googleMapsUrl: true, checkinGuide: true, houseRules: true, caretakerPhone: true, externalHostPhone: true } },
   rooms: { select: { room: { select: { name: true } } } },
   addons: { select: { serviceName: true, quantity: true, guestPrice: true } }, // KHÔNG select netPrice
   // Khách trả (vào) và hoàn tiền cho khách (ra); chỉ giao dịch đã xác nhận
@@ -143,7 +143,7 @@ export async function getVoucherData(token: string): Promise<VoucherData | null>
 async function build(b: Loaded): Promise<VoucherData> {
   const c = compute(b);
   const who = await collector(b);
-  const base = parseVoucherConfig(b.property.voucherConfig);
+  const base = parseVoucherConfig(b.property.facility?.voucherConfig);
   // Giờ nhận/trả riêng của booking (nếu có) thay cho giờ mặc định của căn
   const cfg = { ...base, stay_times: { checkin_time: b.checkInTime ?? base.stay_times.checkin_time, checkout_time: b.checkOutTime ?? base.stay_times.checkout_time } };
 
