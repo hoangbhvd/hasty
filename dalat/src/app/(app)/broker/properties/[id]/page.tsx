@@ -1,6 +1,10 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/db";
+import { Collapse } from "@/components/collapse";
+import { RoomsManager } from "@/components/rooms-manager";
+import { MovePropertyForm } from "@/components/facility-forms";
+import { ownerFacilities } from "@/lib/facilities";
 import { requireUser } from "@/lib/session";
 import { getBrokerVisibleProperty } from "@/lib/access";
 import { GalleryManager } from "@/components/gallery-manager";
@@ -60,6 +64,14 @@ export default async function BrokerPropertyPage({ params, searchParams }: { par
       </div>
 
       {external && (
+        <Collapse title="Phòng trong căn" hint={rooms.length ? rooms.map((r) => r.name).join(", ") : "Chưa có phòng — thêm để bán phòng lẻ"} open>
+          <RoomsManager propertyId={id} rooms={rooms.map((r) => ({ id: r.id, name: r.name, maxGuests: r.maxGuests, baseWeekdayNet: r.baseWeekdayNet ? Number(r.baseWeekdayNet) : null, baseWeekendNet: r.baseWeekendNet ? Number(r.baseWeekendNet) : null }))} />
+        </Collapse>
+      )}
+
+      {external && <MovePropertyForm as="broker" propertyId={id} current={p.facilityId ?? ""} facilities={await ownerFacilities({ brokerId: user.id })} />}
+
+      {external && (
         <EditExternalButton
           id={id}
           defaults={{
@@ -76,14 +88,16 @@ export default async function BrokerPropertyPage({ params, searchParams }: { par
         </form>
       )}
 
+      {(p.baseWeekdayNet || p.baseWeekendNet || tags.length > 0 || p.googleMapsUrl || p.checkinGuide || p.houseRules) && (
       <dl className="grid gap-3 rounded border border-black bg-white shadow-brutal-sm md:brutal-card p-4 text-sm sm:grid-cols-2">
-        <div><dt className="text-muted-foreground">Net CN–T5</dt><dd className="font-medium">{formatVnd(p.baseWeekdayNet)}</dd></div>
-        <div><dt className="text-muted-foreground">Net T6–T7</dt><dd className="font-medium">{formatVnd(p.baseWeekendNet)}</dd></div>
+        {p.baseWeekdayNet && <div><dt className="text-muted-foreground">Net CN–T5</dt><dd className="font-medium">{formatVnd(p.baseWeekdayNet)}</dd></div>}
+        {p.baseWeekendNet && <div><dt className="text-muted-foreground">Net T6–T7</dt><dd className="font-medium">{formatVnd(p.baseWeekendNet)}</dd></div>}
         {tags.length > 0 && <div className="sm:col-span-2"><dt className="text-muted-foreground">Tiện ích</dt><dd>{tags.join(" · ")}</dd></div>}
         {p.googleMapsUrl && <div className="sm:col-span-2"><dt className="text-muted-foreground">Google Maps</dt><dd><a href={p.googleMapsUrl} target="_blank" rel="noopener noreferrer" className="underline">Mở bản đồ</a></dd></div>}
         {p.checkinGuide && <div className="sm:col-span-2"><dt className="text-muted-foreground">Hướng dẫn check-in</dt><dd className="whitespace-pre-line">{p.checkinGuide}</dd></div>}
         {p.houseRules && <div className="sm:col-span-2"><dt className="text-muted-foreground">Nội quy</dt><dd className="whitespace-pre-line">{p.houseRules}</dd></div>}
       </dl>
+      )}
 
       {external && (
         <section className="space-y-3">
@@ -99,14 +113,14 @@ export default async function BrokerPropertyPage({ params, searchParams }: { par
         </section>
       )}
 
-      {rooms.length > 0 && (
+      {!external && rooms.length > 0 && (
         <section className="space-y-2">
           <h2 className="font-semibold">Phòng lẻ</h2>
           <ul className="divide-y divide-black rounded border border-black bg-white text-sm">
             {rooms.map((r) => (
               <li key={r.id} className="flex justify-between gap-2 p-3">
                 <span>{r.name} · tối đa {r.maxGuests} khách</span>
-                <span>{formatVnd(r.baseWeekdayNet)} / {formatVnd(r.baseWeekendNet)}</span>
+                {(r.baseWeekdayNet || r.baseWeekendNet) && <span>{[r.baseWeekdayNet, r.baseWeekendNet].filter(Boolean).map((n) => formatVnd(n)).join(" / ")}</span>}
               </li>
             ))}
           </ul>

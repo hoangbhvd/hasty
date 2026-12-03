@@ -5,7 +5,7 @@ const room = (n: string) => (/^phòng/i.test(n.trim()) ? n.trim() : `phòng ${n.
 /** "Căn 3" (nguyên căn), "phòng 201, phòng 202 (Căn 5)" (phòng lẻ). */
 function part(b: Part): string {
   if (b.bookingType === "ROOMS" && b.rooms.length) return `${b.rooms.map((r) => room(r.room.name)).join(", ")} (${b.property.name})`;
-  if (b.bookingType === "EXTERNAL_MANUAL" && b.manualRoomInfo?.trim()) return `${b.property.name}: ${b.manualRoomInfo.trim()}`;
+  if (b.bookingType !== "ROOMS" && b.manualRoomInfo?.trim()) return `${b.property.name}: ${b.manualRoomInfo.trim()}`;
   return b.property.name;
 }
 

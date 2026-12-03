@@ -41,7 +41,7 @@ export default async function HostPropertiesPage() {
                     <PropertyCover url={p.coverImageUrl} name={p.name} className="w-16 shrink-0" />
                     <span className="min-w-0 flex-1">
                       <span className="block truncate font-medium">{p.name}</span>
-                      <span className="money-num block truncate text-sm text-muted-foreground">{p._count.rooms} phòng · {formatVnd(p.baseWeekdayNet)}</span>
+                      <span className="money-num block truncate text-sm text-muted-foreground">{p._count.rooms} phòng{p.baseWeekdayNet ? ` · ${formatVnd(p.baseWeekdayNet)}` : ""}</span>
                     </span>
                     <ChevronRight className="size-5 shrink-0" />
                   </Link>
@@ -53,7 +53,7 @@ export default async function HostPropertiesPage() {
             <summary className="cursor-pointer text-sm font-medium underline">Sửa cơ sở</summary>
             <div className="mt-3 space-y-3">
               <FacilityForm id={f.id} defaults={{ name: f.name, address: f.address, googleMapsUrl: f.googleMapsUrl }} />
-              {f.properties.length === 0 && <ActionButton action={deleteFacilityAction.bind(null, f.id)} confirm="Xoá cơ sở này?" className="bg-destructive">Xoá cơ sở</ActionButton>}
+              {f.properties.length === 0 && <ActionButton action={deleteFacilityAction.bind(null, "host", f.id)} confirm="Xoá cơ sở này?" className="bg-destructive">Xoá cơ sở</ActionButton>}
             </div>
           </details>
         </section>

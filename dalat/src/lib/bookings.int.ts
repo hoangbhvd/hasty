@@ -6,6 +6,7 @@ import { prisma } from "./db";
 import { getVoucherData } from "./voucher";
 import { setRentalLabel } from "./voucher-link";
 import { moveProperty } from "./facilities";
+import { createExternalProperty, parseExternalInput } from "./external-property";
 import { BookingError, createBooking, createGroupBooking, transitionBooking, transitionGroup, type CreateInput } from "./bookings";
 import { expireHold, sendCheckinReminder, sweepExpiredHolds } from "./booking-jobs";
 
@@ -124,16 +125,37 @@ test("confirm: valid hold confirms; expired hold cannot; sweep cancels leftovers
   await assert.rejects(transitionBooking(otherBrokerId, a.id, "CANCEL"), BookingError); // người ngoài
 });
 
-test("external homestay: no overlap check, confirmed immediately, own broker only", async () => {
-  const mkExt = (over: Partial<CreateInput> = {}) =>
-    createBooking(base({ propertyId: extId, checkIn: d("2030-12-01"), checkOut: d("2030-12-03"), hostNetPrice: 800, guestTotalPrice: 1000, manualRoomInfo: "Phòng 2", ...over }));
+test("homestay ngoài: chặn trùng như căn trên app, đặt được phòng lẻ và ghép trong cơ sở", async () => {
+  const dates = { checkIn: d("2030-12-01"), checkOut: d("2030-12-03"), hostNetPrice: 800, guestTotalPrice: 1000 };
+  const mkExt = (over: Partial<CreateInput> = {}) => createBooking(base({ propertyId: extId, manualRoomInfo: "Phòng 2", ...dates, ...over }));
   const a = await mkExt();
-  const b = await mkExt(); // trùng ngày vẫn được
   assert.equal(a.status, "CONFIRMED");
-  assert.equal(a.bookingType, "EXTERNAL_MANUAL");
-  assert.equal(b.hostId, null);
+  assert.equal(a.bookingType, "WHOLE_UNIT");
+  assert.equal(a.hostId, null);
+  await assert.rejects(mkExt(), BookingError); // trùng ngày bị chặn
   await assert.rejects(mkExt({ actorId: otherBrokerId }), BookingError);
-  await assert.rejects(mkExt({ mode: "HOLD" }), BookingError);
+  await assert.rejects(mkExt({ mode: "HOLD", checkIn: d("2030-12-10"), checkOut: d("2030-12-11") }), BookingError);
+
+  const ext = await prisma.property.findUniqueOrThrow({ where: { id: extId } });
+  const second = await createExternalProperty(brokerId, parseExternalInput({ name: `${tag}-ext2`, area: "KHAC", facilityId: ext.facilityId! }));
+  await prisma.property.update({ where: { id: second.id }, data: { allowIndividualRooms: true } });
+  const r1 = (await prisma.room.create({ data: { propertyId: second.id, name: "201", maxGuests: 2 } })).id;
+  const r2 = (await prisma.room.create({ data: { propertyId: second.id, name: "202", maxGuests: 2 } })).id;
+  try {
+    const g = { checkIn: d("2030-12-20"), checkOut: d("2030-12-22") };
+    const made = await createGroupBooking([mkInput({ ...g }), mkInput({ ...g, propertyId: second.id, bookingType: "ROOMS", roomIds: [r1] })]);
+    assert.equal(made.length, 2);
+    await assert.rejects(createBooking(mkInput({ ...g, propertyId: second.id })), BookingError); // nguyên căn bị phòng lẻ khoá
+    await createBooking(mkInput({ ...g, propertyId: second.id, bookingType: "ROOMS", roomIds: [r2] })); // phòng khác vẫn được
+  } finally {
+    await prisma.message.deleteMany({ where: { conversation: { booking: { propertyId: second.id } } } });
+    await prisma.conversation.deleteMany({ where: { booking: { propertyId: second.id } } });
+    await prisma.booking.deleteMany({ where: { propertyId: second.id } });
+    await prisma.property.delete({ where: { id: second.id } });
+  }
+  function mkInput(over: Partial<CreateInput>) {
+    return base({ propertyId: extId, hostNetPrice: 800, guestTotalPrice: 1000, ...over });
+  }
 });
 
 test("check-in reminder only for confirmed bookings", async () => {

@@ -55,7 +55,7 @@ export function BookingCreateForm({
         {external && (
           <>
             <Field label="Giá chủ thu về - Net (đ)" htmlFor="hostNetPrice"><Input id="hostNetPrice" name="hostNetPrice" type="number" min="0" step="1" inputMode="numeric" defaultValue={defaultGuestTotal} className="h-11 text-base" required /></Field>
-            <Field label="Phòng / hạng phòng" htmlFor="manualRoomInfo"><Input id="manualRoomInfo" name="manualRoomInfo" className="h-11 text-base" /></Field>
+            <Field label="Ghi chú phòng (nếu cần)" htmlFor="manualRoomInfo"><Input id="manualRoomInfo" name="manualRoomInfo" className="h-11 text-base" /></Field>
           </>
         )}
       </div>

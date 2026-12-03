@@ -92,6 +92,7 @@ const groupSchema = z.object({
     bookingType: z.enum(["WHOLE_UNIT", "ROOMS"]),
     roomIds: z.array(z.uuid()),
     guestTotalPrice: z.number().int().min(0).optional(),
+    hostNetPrice: z.number().int().min(0).optional(),
   })).min(1, "Chọn ít nhất một căn hoặc phòng").max(20),
   checkIn: z.string(),
   checkOut: z.string(),

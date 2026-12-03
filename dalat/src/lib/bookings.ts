@@ -126,35 +126,29 @@ async function createInTx(tx: Prisma.TransactionClient, input: CreateInput, grou
       const retro = input.as === "HOST" || external; // ghi nhận lại booking cũ
       if (!retro && input.checkIn.toISOString().slice(0, 10) < todayVn()) throw new BookingError("Ngày check-in đã qua");
 
-      // ── Chọn đối tượng đặt ──
+      // ── Chọn đối tượng đặt (căn trên app và homestay ngoài như nhau) ──
       let roomIds: string[] = [];
-      if (!external) {
-        if (input.bookingType === "WHOLE_UNIT") {
-          if (!property.allowWholeUnit) throw new BookingError("Căn này không bán nguyên căn");
-        } else {
-          if (!property.allowIndividualRooms) throw new BookingError("Căn này không bán phòng lẻ");
-          roomIds = [...new Set(input.roomIds)];
-          if (roomIds.length === 0) throw new BookingError("Chọn ít nhất một phòng");
-          const own = property.rooms.filter((r) => roomIds.includes(r.id));
-          if (own.length !== roomIds.length) throw new BookingError("Phòng không thuộc căn này");
-          if (!groupId && own.reduce((s, r) => s + r.maxGuests, 0) < input.guestCount) throw new BookingError("Số khách vượt sức chứa các phòng đã chọn");
-        }
+      if (input.bookingType === "WHOLE_UNIT") {
+        if (!property.allowWholeUnit) throw new BookingError("Căn này không bán nguyên căn");
+      } else {
+        if (!property.allowIndividualRooms) throw new BookingError("Căn này không bán phòng lẻ");
+        roomIds = [...new Set(input.roomIds)];
+        if (roomIds.length === 0) throw new BookingError("Chọn ít nhất một phòng");
+        const own = property.rooms.filter((r) => roomIds.includes(r.id));
+        if (own.length !== roomIds.length) throw new BookingError("Phòng không thuộc căn này");
+        if (!groupId && own.reduce((s, r) => s + r.maxGuests, 0) < input.guestCount) throw new BookingError("Số khách vượt sức chứa các phòng đã chọn");
       }
 
       // ── Khoá chéo & chống overbooking ──
-      if (!external) {
-        await tx.$queryRaw`SELECT id FROM properties WHERE id = ${input.propertyId}::uuid FOR UPDATE`;
-        const occ = (await fetchOccupying(tx, [property.id], input.checkIn, input.checkOut)).get(property.id) ?? [];
-        const ok = input.bookingType === "WHOLE_UNIT" ? wholeUnitAvailable(occ) : roomsAvailable(occ, roomIds);
-        if (!ok) throw new BookingError("Ngày này đã có booking hoặc đang được giữ, không còn trống");
-      }
+      await tx.$queryRaw`SELECT id FROM properties WHERE id = ${input.propertyId}::uuid FOR UPDATE`;
+      const occ = (await fetchOccupying(tx, [property.id], input.checkIn, input.checkOut)).get(property.id) ?? [];
+      const ok = input.bookingType === "WHOLE_UNIT" ? wholeUnitAvailable(occ) : roomsAvailable(occ, roomIds);
+      if (!ok) throw new BookingError("Ngày này đã có booking hoặc đang được giữ, không còn trống");
 
       // ── Giá ──
-      const q = external && !(property.baseWeekdayNet || property.baseWeekendNet)
-        ? null
-        : buildQuote(property, await specialRows(tx, property.id, input.checkIn, input.checkOut), tier,
-            input.checkIn, input.checkOut, external ? "WHOLE_UNIT" : input.bookingType, roomIds);
-      const quoteOk = q !== null && q.missing.length === 0;
+      const q = buildQuote(property, await specialRows(tx, property.id, input.checkIn, input.checkOut), tier,
+        input.checkIn, input.checkOut, input.bookingType, roomIds);
+      const quoteOk = q.missing.length === 0 && (!external || q.total > 0);
 
       let guestTotal: number;
       let hostNet: number;
@@ -169,7 +163,7 @@ async function createInTx(tx: Prisma.TransactionClient, input: CreateInput, grou
         hostNet = n;
         guestTotal = input.guestTotalPrice;
       } else {
-        if (!quoteOk) throw new BookingError(`Chưa có giá Net cho: ${q?.missing.join(", ")}. Liên hệ chủ nhà.`);
+        if (!quoteOk) throw new BookingError(`Chưa có giá Net cho: ${q.missing.join(", ")}. Liên hệ chủ nhà.`);
         hostNet = q.total;
         guestTotal = input.guestTotalPrice ?? hostNet;
       }
@@ -183,7 +177,7 @@ async function createInTx(tx: Prisma.TransactionClient, input: CreateInput, grou
           propertyId: property.id,
           hostId: external ? null : property.hostId,
           brokerId: input.as === "BROKER" ? input.actorId : null,
-          bookingType: external ? "EXTERNAL_MANUAL" : input.bookingType,
+          bookingType: input.bookingType,
           manualRoomInfo: external ? (input.manualRoomInfo ?? null) : null,
           checkIn: input.checkIn,
           checkOut: input.checkOut,
@@ -275,10 +269,8 @@ async function transitionInTx(tx: Prisma.TransactionClient, actorId: string, boo
     }
     if (!b || !allowed) throw new BookingError("Không tìm thấy booking");
 
-    if (b.property.sourceType === "HOST_MANAGED") {
-      // Giữ cùng khoá với lúc tạo để không chạy đua với booking khác
-      await tx.$queryRaw`SELECT id FROM properties WHERE id = ${b.propertyId}::uuid FOR UPDATE`;
-    }
+    // Giữ cùng khoá với lúc tạo để không chạy đua với booking khác
+    await tx.$queryRaw`SELECT id FROM properties WHERE id = ${b.propertyId}::uuid FOR UPDATE`;
     const fresh = await tx.booking.findUniqueOrThrow({ where: { id: bookingId } });
     const now = new Date();
     let data: Prisma.BookingUpdateInput;
@@ -363,7 +355,8 @@ export type EditInput = { guestName: string; guestPhone?: string | null; guestCo
 /** Người tạo booking (CTV, hoặc chủ nhà khi tự tạo) sửa thông tin khách. Ngày, phòng và giá không đổi ở đây. */
 export async function editBooking(actorId: string, bookingId: string, input: EditInput) {
   return prisma.$transaction(async (tx) => {
-    const b = await tx.booking.findUnique({ where: { id: bookingId }, include: { rooms: { include: { room: true } } } });
+    const b = await tx.booking.findUnique({ where: { id: bookingId }, include: { rooms: { include: { room: true } }, property: { select: { sourceType: true } } } });
+    const external = b?.property.sourceType === "BROKER_EXTERNAL";
     if (!b || (b.brokerId ?? b.hostId) !== actorId) throw new BookingError("Chỉ người tạo booking mới được sửa");
     if (b.status === "CANCELLED" || b.status === "CHECKED_OUT") throw new BookingError("Booking đã kết thúc, không sửa được");
     if (b.status === "HOLDING" && b.holdExpiresAt && b.holdExpiresAt <= new Date()) throw new BookingError("Giữ phòng đã hết hạn");
@@ -378,7 +371,7 @@ export async function editBooking(actorId: string, bookingId: string, input: Edi
       const guest = input.guestTotalPrice;
       let net: number;
       if (b.brokerId === actorId) {
-        net = b.bookingType === "EXTERNAL_MANUAL" ? (input.hostNetPrice ?? oldNet) : oldNet; // căn trong app: Net đổi qua thương lượng
+        net = external ? (input.hostNetPrice ?? oldNet) : oldNet; // căn trong app: Net đổi qua thương lượng
         if (guest < net) throw new BookingError("Giá bán cho khách không được thấp hơn giá Net");
       } else {
         net = guest; // chủ nhà tự tạo: tiền khách = tiền chủ thu
@@ -398,7 +391,7 @@ export async function editBooking(actorId: string, bookingId: string, input: Edi
         ...(input.checkInTime !== undefined ? { checkInTime: input.checkInTime || null } : {}),
         ...(input.checkOutTime !== undefined ? { checkOutTime: input.checkOutTime || null } : {}),
         guestName: input.guestName, guestPhone: input.guestPhone ?? null, guestCount: input.guestCount, childCount: input.childCount ?? 0, guestNote: input.guestNote ?? null,
-        ...(b.bookingType === "EXTERNAL_MANUAL" ? { manualRoomInfo: input.manualRoomInfo ?? null } : {}),
+        ...(external ? { manualRoomInfo: input.manualRoomInfo ?? null } : {}),
       },
     });
     // Đơn ghép: thông tin khách và giờ nhận/trả giống nhau ở mọi căn

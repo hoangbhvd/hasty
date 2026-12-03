@@ -53,14 +53,16 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
       include: { rooms: { orderBy: { name: "asc" } }, host: { select: { fullName: true } } },
       orderBy: { name: "asc" },
     });
-    const hosted = props.filter((p) => p.sourceType === "HOST_MANAGED");
-    const occ = await fetchOccupying(prisma, hosted.map((p) => p.id), checkIn, checkOut);
+    const occ = await fetchOccupying(prisma, props.map((p) => p.id), checkIn, checkOut);
     const links = await prisma.hostBrokerLink.findMany({ where: { brokerId: user.id, status: "APPROVED", accessRole: { not: "CARETAKER" } } });
     const nights = Math.round((checkOut.getTime() - checkIn.getTime()) / 86_400_000);
     const qs = `checkIn=${sp.checkIn}&checkOut=${sp.checkOut}`;
 
     for (const p of props) {
       if (p.sourceType === "BROKER_EXTERNAL") {
+        const o = occ.get(p.id) ?? [];
+        const anyFree = (p.allowWholeUnit && wholeUnitAvailable(o)) || (p.allowIndividualRooms && freeRoomIds(o, p.rooms.map((r) => r.id)).length > 0);
+        if (!anyFree) continue;
         results.push({ id: p.id, name: p.name, sub: `Ngoài app · ${AREA_LABEL[p.area]}${p.externalHostName ? ` · ${p.externalHostName}` : ""}`, external: true, href: `/broker/book/${p.id}?${qs}` });
         continue;
       }

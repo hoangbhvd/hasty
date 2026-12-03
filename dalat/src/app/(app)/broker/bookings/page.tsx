@@ -1,3 +1,5 @@
+import Link from "next/link";
+import { Collapse } from "@/components/collapse";
 import { prisma } from "@/lib/db";
 import { requireUser } from "@/lib/session";
 import { BookingList, bookingInclude, toRow } from "@/components/booking-list";
@@ -16,10 +18,13 @@ export default async function BrokerBookingsPage() {
   const done = rows.filter((r) => r.status === "CHECKED_OUT" || r.status === "CANCELLED");
   return (
     <div className="space-y-6">
-      <h1 className="text-2xl font-semibold">Booking của tôi</h1>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h1 className="text-2xl font-semibold">Booking</h1>
+        <Link href="/broker/search" className="inline-flex h-11 items-center brutal-btn bg-primary px-4 text-sm text-black">+ Tạo booking</Link>
+      </div>
       {holding.length > 0 && <section className="space-y-2"><h2 className="font-semibold">Đang giữ phòng</h2><BookingList rows={holding} viewer="BROKER" /></section>}
       <section className="space-y-2"><h2 className="font-semibold">Sắp tới / đang ở</h2><BookingList rows={active} viewer="BROKER" /></section>
-      {done.length > 0 && <section className="space-y-2"><h2 className="font-semibold">Đã xong / đã huỷ</h2><BookingList rows={done} viewer="BROKER" /></section>}
+      {done.length > 0 && <Collapse title={`Đã xong / đã huỷ (${done.length})`}><BookingList rows={done} viewer="BROKER" /></Collapse>}
     </div>
   );
 }

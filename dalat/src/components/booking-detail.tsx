@@ -77,7 +77,7 @@ export async function BookingDetail({ userId, bookingId, viewer }: { userId: str
     });
   const stayBase = parseVoucherConfig(b.property.voucherConfig).stay_times;
   const stay = { checkin_time: b.checkInTime ?? stayBase.checkin_time, checkout_time: b.checkOutTime ?? stayBase.checkout_time };
-  const roomText = b.bookingType === "ROOMS" ? b.rooms.map((r) => r.room.name).join(", ") : b.bookingType === "EXTERNAL_MANUAL" ? b.manualRoomInfo : "Nguyên căn";
+  const roomText = b.rooms.map((r) => r.room.name).join(", ") || b.manualRoomInfo || "Nguyên căn";
 
   return (
     <div className="max-w-3xl space-y-6">

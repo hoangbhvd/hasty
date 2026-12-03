@@ -4,8 +4,8 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
 import { requireUser } from "@/lib/session";
-import { getHostProperty } from "@/lib/access";
-import { facilityFor } from "@/lib/facilities";
+import { getHostProperty, getManagedProperty } from "@/lib/access";
+import { facilityFor, syncOnEdit } from "@/lib/facilities";
 import { normalizePhone } from "@/lib/phone";
 import { amenitiesFromForm, propertyFromForm, roomSchema, TierEnum, optMoney } from "@/lib/validators";
 import { parseDateOnly } from "@/lib/format";
@@ -68,8 +68,7 @@ export async function updatePropertyAction(id: string, _: FormState, fd: FormDat
   const r = propertyData(fd);
   if ("error" in r) return { error: r.error };
   const cur = await prisma.property.findUnique({ where: { id }, select: { facilityId: true } });
-  // Cơ sở đã nhập địa chỉ/bản đồ thì căn luôn theo cơ sở
-  const facility = cur?.facilityId ? await facilityFor(user.id, cur.facilityId) : {};
+  const facility = cur?.facilityId ? await syncOnEdit(user.id, cur.facilityId, r.data) : {};
   await prisma.property.update({ where: { id }, data: { ...r.data, ...facility } });
   revalidatePath(`/host/properties/${id}`);
   revalidatePath("/host/properties");
@@ -96,9 +95,15 @@ function roomData(fd: FormData) {
   return p;
 }
 
+function revalidateRooms(propertyId: string) {
+  revalidatePath(`/host/properties/${propertyId}`);
+  revalidatePath(`/broker/properties/${propertyId}`);
+}
+
 export async function addRoomAction(propertyId: string, _: FormState, fd: FormData): Promise<FormState> {
-  const user = await requireHost();
-  if (!(await getHostProperty(user.id, propertyId))) return { error: "Không tìm thấy căn" };
+  const user = await requireUser();
+  const property = await getManagedProperty(user.id, propertyId); // căn của chủ nhà, hoặc homestay ngoài của CTV
+  if (!property) return { error: "Không tìm thấy căn" };
   const p = roomData(fd);
   if (!p.success) return { error: p.error.issues[0].message };
   await prisma.room.create({
@@ -110,16 +115,18 @@ export async function addRoomAction(propertyId: string, _: FormState, fd: FormDa
       baseWeekendNet: p.data.baseWeekendNet ?? null,
     },
   });
-  revalidatePath(`/host/properties/${propertyId}`);
+  // Homestay ngoài: có phòng là bật bán phòng lẻ luôn
+  if (property.sourceType === "BROKER_EXTERNAL") await prisma.property.update({ where: { id: propertyId }, data: { allowIndividualRooms: true } });
+  revalidateRooms(propertyId);
   return {};
 }
 
 async function ownedRoom(userId: string, roomId: string) {
-  return prisma.room.findFirst({ where: { id: roomId, property: { sourceType: "HOST_MANAGED", hostId: userId } } });
+  return prisma.room.findFirst({ where: { id: roomId, property: { OR: [{ sourceType: "HOST_MANAGED", hostId: userId }, { sourceType: "BROKER_EXTERNAL", createdByBrokerId: userId }] } } });
 }
 
 export async function updateRoomAction(roomId: string, _: FormState, fd: FormData): Promise<FormState> {
-  const user = await requireHost();
+  const user = await requireUser();
   const room = await ownedRoom(user.id, roomId);
   if (!room) return { error: "Không tìm thấy phòng" };
   const p = roomData(fd);
@@ -133,17 +140,17 @@ export async function updateRoomAction(roomId: string, _: FormState, fd: FormDat
       baseWeekendNet: p.data.baseWeekendNet ?? null,
     },
   });
-  revalidatePath(`/host/properties/${room.propertyId}`);
+  revalidateRooms(room.propertyId);
   return {};
 }
 
 export async function deleteRoomAction(roomId: string): Promise<{ error?: string } | void> {
-  const user = await requireHost();
+  const user = await requireUser();
   const room = await ownedRoom(user.id, roomId);
   if (!room) return { error: "Không tìm thấy phòng" };
   if ((await prisma.bookingRoom.count({ where: { roomId } })) > 0) return { error: "Phòng đã có booking, không thể xoá" };
   await prisma.room.delete({ where: { id: roomId } });
-  revalidatePath(`/host/properties/${room.propertyId}`);
+  revalidateRooms(room.propertyId);
 }
 
 // ───────── Special prices (ngày lễ / giá riêng) ─────────

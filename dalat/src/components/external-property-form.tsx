@@ -15,8 +15,11 @@ export type ExternalDefaults = {
 
 /** Dùng cho cả thêm mới (action = createExternalPropertyAction) và sửa (action đã bind id). */
 export function ExternalPropertyForm({
-  action, defaults = {}, submitLabel = "Lưu homestay", onDone,
+  action, defaults = {}, submitLabel = "Lưu homestay", onDone, facilities, facilityId,
 }: {
+  /** Chỉ khi tạo: chọn cơ sở chứa căn */
+  facilities?: { id: string; name: string }[];
+  facilityId?: string;
   action: (s: FormState, fd: FormData) => Promise<FormState>;
   defaults?: ExternalDefaults;
   submitLabel?: string;
@@ -31,6 +34,11 @@ export function ExternalPropertyForm({
 
   return (
     <form ref={formRef} onSubmit={onSubmit} className="space-y-3">
+      {facilities && facilities.length > 0 && (
+        <Field label="Thuộc cơ sở" htmlFor="facilityId">
+          <Select id="facilityId" name="facilityId" defaultValue={facilityId ?? ""} options={[{ value: "", label: "+ Cơ sở mới (theo căn này)" }, ...facilities.map((f) => ({ value: f.id, label: f.name }))]} />
+        </Field>
+      )}
       <Field label="Tên homestay" htmlFor="ext-name"><Input id="ext-name" name="name" defaultValue={defaults.name} className="h-11 text-base" required /></Field>
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Khu vực"><Select name="area" defaultValue={defaults.area ?? "TRUNG_TAM"} options={enumOptions(AREA_LABEL)} /></Field>

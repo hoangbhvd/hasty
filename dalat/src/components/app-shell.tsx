@@ -2,8 +2,8 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useTransition } from "react";
-import { LogOut, MoreHorizontal } from "lucide-react";
+import { useState, useTransition } from "react";
+import { ChevronDown, ChevronUp, LogOut, MoreHorizontal, UserCircle, X } from "lucide-react";
 import { Logo } from "@/components/logo";
 import { cn } from "@/lib/utils";
 import { switchModeAction } from "@/app/(app)/actions";
@@ -72,16 +72,7 @@ export function AppShell({
           {items.filter(isMain).map((it) => (
             <NavLink key={it.href} item={it} active={isActive(pathname, it.href)} layout="side" />
           ))}
-          <details key={mode} open={items.some((it) => !isMain(it) && isActive(pathname, it.href))}>
-            <summary className="flex min-h-11 cursor-pointer list-none items-center gap-3 rounded px-3 text-sm text-sidebar-foreground/70 hover:text-sidebar-foreground [&::-webkit-details-marker]:hidden">
-              <MoreHorizontal className="size-5" /> Thêm
-            </summary>
-            <div className="flex flex-col gap-1 pt-1">
-              {items.filter((i) => !isMain(i)).map((it) => (
-                <NavLink key={it.href} item={it} active={isActive(pathname, it.href)} layout="side" />
-              ))}
-            </div>
-          </details>
+          <OtherMenu key={`${mode}:${pathname}`} items={items.filter((i) => !isMain(i))} pathname={pathname} layout="side" />
         </nav>
         <div className="space-y-2 border-t border-sidebar-border pt-3 text-sm">
           <Link href="/account" className="flex items-center gap-2 font-medium underline-offset-2 hover:underline">
@@ -112,22 +103,65 @@ export function AppShell({
 
         <main className="flex-1 p-4 pb-24 md:p-8 md:pb-8">{children}</main>
 
-        {/* Mobile bottom nav (tầm ngón tay cái) */}
+        {/* Mobile bottom nav (tầm ngón tay cái): Lịch, Booking và nút bật các chức năng khác */}
         <nav
           aria-label="Chính"
-          className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-5 border-t border-black bg-white pb-[env(safe-area-inset-bottom)] md:hidden"
+          className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-3 border-t border-black bg-white pb-[env(safe-area-inset-bottom)] md:hidden"
         >
           {bottom.map((it) => (
             <NavLink key={it.href} item={it} active={isActive(pathname, it.href)} layout="bottom" />
           ))}
-          <NavLink
-            item={{ href: `/more?mode=${mode}`, label: "Thêm", icon: MoreHorizontal, ready: true }}
-            active={pathname === "/more" || pathname === "/account"} layout="bottom"
-          />
+          <OtherMenu key={`${mode}:${pathname}`} items={items.filter((i) => !isMain(i))} pathname={pathname} layout="bottom" />
         </nav>
       </div>
     </div>
     </RealtimeProvider>
+  );
+}
+
+/** Nút bật / tắt danh sách các chức năng phụ. `key` theo đường dẫn nên chuyển trang là tự đóng. */
+function OtherMenu({ items, pathname, layout }: { items: NavItem[]; pathname: string; layout: "side" | "bottom" }) {
+  const side = layout === "side";
+  const here = items.some((it) => isActive(pathname, it.href));
+  // máy tính: đang ở trang phụ thì để mở sẵn; điện thoại: luôn đóng sau khi chọn
+  const [open, setOpen] = useState(side && here);
+  const { unread } = useUnread();
+  const Chevron = open ? ChevronUp : ChevronDown;
+  const dot = !open && unread > 0 && items.some((i) => i.badge === "chat") && (
+    <span aria-label={`${unread} tin chưa đọc`} className="grid min-w-4 place-items-center rounded-full border border-black bg-secondary px-1 text-[10px] leading-4 font-bold text-black">{unread > 99 ? "99+" : unread}</span>
+  );
+  if (side) {
+    return (
+      <div className="min-h-0 overflow-y-auto">
+        <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}
+          className="flex h-11 w-full items-center gap-3 rounded px-3 text-sm text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-foreground">
+          <MoreHorizontal className="size-5" /> Chức năng khác {dot} <Chevron className="ml-auto size-4" />
+        </button>
+        {open && <div className="flex flex-col gap-1 pt-1">{items.map((it) => <NavLink key={it.href} item={it} active={isActive(pathname, it.href)} layout="side" />)}</div>}
+      </div>
+    );
+  }
+  return (
+    <>
+      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}
+        className={cn("relative flex h-14 flex-col items-center justify-center gap-0.5 text-[11px]", open || here ? "bg-primary font-bold text-black" : "text-black/75")}>
+        {open ? <X className="size-5" /> : <MoreHorizontal className="size-5" />} Khác
+        {dot && <span className="absolute top-0.5 left-1/2 ml-2">{dot}</span>}
+      </button>
+      {open && (
+        <>
+          <button type="button" aria-label="Đóng menu" className="fixed inset-x-0 top-0 bottom-14 bg-black/30" onClick={() => setOpen(false)} />
+          <div className="absolute inset-x-0 bottom-full max-h-[65dvh] divide-y divide-black/20 overflow-y-auto border-t border-black bg-white">
+            {[...items, { href: "/account", label: "Tài khoản & thông báo", icon: UserCircle, ready: true } as NavItem].map((it) => (
+              <Link key={it.href} href={it.href} onClick={() => setOpen(false)} className={cn("flex h-12 items-center gap-3 px-4 text-sm", isActive(pathname, it.href) && "bg-primary font-bold")}>
+                <it.icon className="size-5" /> {it.label}
+                {it.badge === "chat" && unread > 0 && <span className="ml-auto rounded-full border border-black bg-secondary px-2 text-xs font-bold">{unread}</span>}
+              </Link>
+            ))}
+          </div>
+        </>
+      )}
+    </>
   );
 }
 

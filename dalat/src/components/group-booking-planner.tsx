@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db";
+import type { Prisma } from "@/generated/prisma/client";
 import { buildQuote, fetchOccupying, specialRows } from "@/lib/bookings";
 import { freeRoomIds, wholeUnitAvailable } from "@/lib/availability";
 import { effectiveAccess } from "@/lib/staff";
@@ -22,13 +23,15 @@ export async function GroupBookingPlanner({
   const datesOk = !!(checkIn && checkOut && checkOut > checkIn);
 
   const links = as === "BROKER" ? await prisma.hostBrokerLink.findMany({ where: { brokerId: userId, status: "APPROVED" } }) : [];
-  const owner = as === "HOST" ? userId : { in: links.map((l) => l.hostId) };
+  const where: Prisma.PropertyWhereInput = as === "HOST"
+    ? { sourceType: "HOST_MANAGED", hostId: userId }
+    : { OR: [{ sourceType: "HOST_MANAGED", hostId: { in: links.map((l) => l.hostId) } }, { sourceType: "BROKER_EXTERNAL", createdByBrokerId: userId }] };
   // Cơ sở người dùng được đặt (CTV: bỏ căn không có quyền)
   const bookable = (await prisma.property.findMany({
-    where: { sourceType: "HOST_MANAGED", hostId: owner, facilityId: { not: null } },
-    select: { id: true, hostId: true, facility: { select: { id: true, name: true, address: true } } },
+    where: { AND: [where, { facilityId: { not: null } }] },
+    select: { id: true, hostId: true, sourceType: true, facility: { select: { id: true, name: true, address: true } } },
   })).filter((p) => {
-    if (as === "HOST") return true;
+    if (as === "HOST" || p.sourceType === "BROKER_EXTERNAL") return true;
     const eff = effectiveAccess(links.find((l) => l.hostId === p.hostId)!, p.id);
     return !eff.none && eff.role !== "CARETAKER";
   });
@@ -38,12 +41,12 @@ export async function GroupBookingPlanner({
   let list: GroupProperty[] = [];
   if (datesOk && facility) {
     const all = await prisma.property.findMany({
-      where: { sourceType: "HOST_MANAGED", hostId: owner, facilityId: facility.id },
+      where: { AND: [where, { facilityId: facility.id }] },
       include: { rooms: { orderBy: { name: "asc" } } },
       orderBy: { name: "asc" },
     });
     const visible = all.flatMap((p): { p: (typeof all)[number]; tier: "STANDARD" | "VIP" | "AGENCY" | null; instant: boolean }[] => {
-      if (as === "HOST") return [{ p, tier: null, instant: true }];
+      if (as === "HOST" || p.sourceType === "BROKER_EXTERNAL") return [{ p, tier: null, instant: true }];
       const link = links.find((l) => l.hostId === p.hostId)!;
       const eff = effectiveAccess(link, p.id);
       if (eff.none || eff.role === "CARETAKER") return [];
@@ -61,6 +64,7 @@ export async function GroupBookingPlanner({
       return {
         id: p.id, name: p.name,
         instant,
+        external: p.sourceType === "BROKER_EXTERNAL",
         whole: p.allowWholeUnit ? { free: wholeUnitAvailable(occ), net: price("WHOLE_UNIT", []) } : null,
         rooms: p.allowIndividualRooms ? p.rooms.map((r) => ({ id: r.id, name: r.name, maxGuests: r.maxGuests, free: free.has(r.id), net: price("ROOMS", [r.id]) })) : [],
       };

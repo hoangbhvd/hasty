@@ -2,11 +2,10 @@ import { prisma } from "@/lib/db";
 import { getBrokerVisibleProperty, getHostProperty } from "@/lib/access";
 import { buildQuote, fetchOccupying, specialRows } from "@/lib/bookings";
 import { freeRoomIds, roomsAvailable, wholeUnitAvailable } from "@/lib/availability";
-import { formatDateVi, formatVnd, parseDateOnly, todayVn } from "@/lib/format";
+import { formatVnd, parseDateOnly, todayVn } from "@/lib/format";
 import { Field, Select } from "@/components/form-fields";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { findOverlappingBookings } from "@/lib/external-property";
 import { parseVoucherConfig } from "@/lib/voucher-config";
 import { BookingCreateForm } from "@/components/booking-create-form";
 import { accessOnProperty } from "@/lib/staff";
@@ -31,7 +30,7 @@ export async function BookingPlanner({
   const external = property?.sourceType === "BROKER_EXTERNAL";
 
   const type: "WHOLE_UNIT" | "ROOMS" =
-    params.type === "ROOMS" && property?.allowIndividualRooms ? "ROOMS" : "WHOLE_UNIT";
+    property && (!property.allowWholeUnit || (params.type === "ROOMS" && property.allowIndividualRooms)) ? "ROOMS" : "WHOLE_UNIT";
   const checkIn = params.checkIn ? parseDateOnly(params.checkIn) : null;
   const checkOut = params.checkOut ? parseDateOnly(params.checkOut) : null;
   const datesOk = !!(checkIn && checkOut && checkOut > checkIn);
@@ -49,34 +48,15 @@ export async function BookingPlanner({
 
   let result: React.ReactNode = null;
   if (property && datesOk) {
-    const occ = external ? [] : (await fetchOccupying(prisma, [property.id], checkIn, checkOut)).get(property.id) ?? [];
-    const targetType = external ? "WHOLE_UNIT" : type;
-    const free = external
-      ? true
-      : type === "WHOLE_UNIT" ? wholeUnitAvailable(occ) : roomIds.length > 0 && roomsAvailable(occ, roomIds);
-    const overlaps = external ? await findOverlappingBookings(property.id, checkIn, checkOut) : [];
+    const occ = (await fetchOccupying(prisma, [property.id], checkIn, checkOut)).get(property.id) ?? [];
+    const targetType = type;
+    const free = type === "WHOLE_UNIT" ? wholeUnitAvailable(occ) : roomIds.length > 0 && roomsAvailable(occ, roomIds);
     const q = buildQuote(property, await specialRows(prisma, property.id, checkIn, checkOut), tier, checkIn, checkOut, targetType, roomIds);
     const quoteOk = q.missing.length === 0 && q.total > 0;
 
     result = (
       <section className="space-y-4 rounded border border-black bg-white shadow-brutal-sm md:brutal-card p-4">
-        {external ? (
-          overlaps.length > 0 ? (
-            <div role="alert" className="space-y-1 rounded border-2 border-black bg-status-holding p-3 text-sm">
-              <p className="font-semibold">⚠ Trùng ngày với {overlaps.length} booking đã ghi nhận</p>
-              <ul className="list-disc pl-5">
-                {overlaps.map((o) => (
-                  <li key={o.id}>
-                    <a href={`/broker/bookings/${o.id}`} className="underline">{o.bookingCode}</a> · {o.guestName} · {formatDateVi(o.checkIn)} → {formatDateVi(o.checkOut)}
-                  </li>
-                ))}
-              </ul>
-              <p className="text-muted-foreground">Hệ thống không chặn vì homestay ngoài do bạn tự quản lý. Chỉ tạo tiếp nếu bạn chắc chắn không bị đặt trùng.</p>
-            </div>
-          ) : (
-            <p className="text-sm text-muted-foreground">Homestay ngoài hệ thống: chưa có booking nào trùng ngày này (chỉ đối chiếu với booking bạn đã ghi trong app).</p>
-          )
-        ) : type === "ROOMS" && roomIds.length === 0 ? (
+        {type === "ROOMS" && roomIds.length === 0 ? (
           <p className="text-sm text-muted-foreground">Chọn ít nhất một phòng ở trên rồi bấm “Kiểm tra”.</p>
         ) : free ? (
           <p role="status" className="font-medium text-green-700">✓ Còn trống {q.nights} đêm</p>
@@ -84,18 +64,15 @@ export async function BookingPlanner({
           <p role="alert" className="font-medium text-red-700">✗ Không còn trống: đã có booking hoặc đang được giữ.</p>
         )}
 
-        {(external || free) && (type !== "ROOMS" || roomIds.length > 0 || external) && (
+        {free && (type !== "ROOMS" || roomIds.length > 0) && (
           <>
-            {quoteOk ? (
+            {quoteOk && (
               <div className="text-sm">
                 <div className="money-num">Giá Net: <strong>{formatVnd(q.total)}</strong> ({q.nights} đêm{tier ? ` · hạng ${tier}` : ""})</div>
               </div>
-            ) : (
-              <p className="text-sm text-amber-700">
-                {q.missing.length ? `Chưa cấu hình giá Net cho: ${q.missing.join(", ")}.` : "Chưa có giá Net."}
-                {as === "HOST" || external ? " Hãy nhập giá thủ công bên dưới." : " Liên hệ chủ nhà."}
-              </p>
             )}
+            {/* chỉ nhắc khi thiếu giá làm CTV không đặt được; người tự nhập giá thì không cần */}
+            {!quoteOk && as === "BROKER" && !external && <p className="text-sm text-amber-700">Chủ nhà chưa đặt giá cho lựa chọn này. Liên hệ chủ nhà.</p>}
             {as === "BROKER" && !external && !canHold && <p className="text-sm text-amber-700">Vai trò Quản gia không tạo được booking.</p>}
             {(as === "HOST" || external || (quoteOk && canHold)) && (
               <BookingCreateForm
@@ -116,7 +93,7 @@ export async function BookingPlanner({
 
   // Phòng còn trống (gợi ý) khi chọn phòng lẻ
   let freeSet: Set<string> | null = null;
-  if (property && datesOk && type === "ROOMS" && !external) {
+  if (property && datesOk && type === "ROOMS") {
     const occ = (await fetchOccupying(prisma, [property.id], checkIn, checkOut)).get(property.id) ?? [];
     freeSet = new Set(freeRoomIds(occ, property.rooms.map((r) => r.id)));
   }
@@ -135,13 +112,13 @@ export async function BookingPlanner({
           <Field label="Check-in" htmlFor="checkIn"><Input id="checkIn" name="checkIn" type="date" min={as === "BROKER" && !external ? todayVn() : undefined} defaultValue={params.checkIn} className="h-11 text-base" required /></Field>
           <Field label="Check-out" htmlFor="checkOut"><Input id="checkOut" name="checkOut" type="date" defaultValue={params.checkOut} className="h-11 text-base" required /></Field>
         </div>
-        {property && !external && property.allowWholeUnit && property.allowIndividualRooms && (
+        {property && property.allowWholeUnit && property.allowIndividualRooms && (
           <Field label="Hình thức" htmlFor="type">
             <Select id="type" name="type" defaultValue={type} options={[{ value: "WHOLE_UNIT", label: "Nguyên căn" }, { value: "ROOMS", label: "Phòng lẻ" }]} />
           </Field>
         )}
-        {property && !external && !property.allowWholeUnit && <input type="hidden" name="type" value="ROOMS" />}
-        {property && !external && (type === "ROOMS" || !property.allowWholeUnit) && (
+        {property && !property.allowWholeUnit && <input type="hidden" name="type" value="ROOMS" />}
+        {property && (type === "ROOMS" || !property.allowWholeUnit) && (
           <fieldset>
             <legend className="mb-1 text-sm font-medium">Phòng</legend>
             <div className="grid gap-x-3 sm:grid-cols-2">

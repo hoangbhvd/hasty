@@ -6,8 +6,8 @@ import { Input } from "@/components/ui/input";
 import { Field, Select } from "@/components/form-fields";
 import { movePropertyAction, saveFacilityAction } from "@/app/(app)/host/facilities/actions";
 
-export function FacilityForm({ id = "", defaults }: { id?: string; defaults?: { name: string; address: string | null; googleMapsUrl: string | null } }) {
-  const { state, pending, disabled, ref, onSubmit } = useSafeForm(saveFacilityAction.bind(null, id));
+export function FacilityForm({ as = "host", id = "", defaults }: { as?: "host" | "broker"; id?: string; defaults?: { name: string; address: string | null; googleMapsUrl: string | null } }) {
+  const { state, pending, disabled, ref, onSubmit } = useSafeForm(saveFacilityAction.bind(null, as, id));
   return (
     <form ref={ref} onSubmit={onSubmit} className="grid gap-3 sm:grid-cols-2">
       <Field label="Tên cơ sở" htmlFor={`fn-${id}`}><Input id={`fn-${id}`} name="name" defaultValue={defaults?.name} placeholder="VD: Cottown Đà Lạt" className="h-11 text-base" required /></Field>
@@ -19,11 +19,11 @@ export function FacilityForm({ id = "", defaults }: { id?: string; defaults?: { 
   );
 }
 
-export function MovePropertyForm({ propertyId, current, facilities }: { propertyId: string; current: string; facilities: { id: string; name: string }[] }) {
-  const { state, pending, disabled, ref, onSubmit } = useSafeForm(movePropertyAction.bind(null, propertyId));
+export function MovePropertyForm({ as = "host", propertyId, current, facilities }: { as?: "host" | "broker"; propertyId: string; current: string; facilities: { id: string; name: string }[] }) {
+  const { state, pending, disabled, ref, onSubmit } = useSafeForm(movePropertyAction.bind(null, as, propertyId));
   return (
     <form ref={ref} onSubmit={onSubmit} className="space-y-1">
-      <Field label="Căn thuộc cơ sở" htmlFor="facilityId" hint="Địa chỉ và bản đồ của căn lấy theo cơ sở">
+      <Field label="Căn thuộc cơ sở" htmlFor="facilityId" hint="Cơ sở nhiều căn: địa chỉ và bản đồ lấy theo cơ sở">
         <div className="flex gap-2">
           <Select key={current} id="facilityId" name="facilityId" defaultValue={current} options={facilities.map((f) => ({ value: f.id, label: f.name }))} />
           <Button type="submit" variant="outline" className="h-11" disabled={disabled}>{pending ? "Đang chuyển…" : "Chuyển"}</Button>
