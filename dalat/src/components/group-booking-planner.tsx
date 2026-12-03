@@ -3,7 +3,7 @@ import { buildQuote, fetchOccupying, specialRows } from "@/lib/bookings";
 import { freeRoomIds, wholeUnitAvailable } from "@/lib/availability";
 import { effectiveAccess } from "@/lib/staff";
 import { parseDateOnly, todayVn } from "@/lib/format";
-import { Field } from "@/components/form-fields";
+import { Field, Select } from "@/components/form-fields";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { GroupBookingForm, type GroupProperty } from "@/components/group-booking-form";
@@ -15,17 +15,30 @@ export async function GroupBookingPlanner({
   as: "HOST" | "BROKER";
   userId: string;
   basePath: string;
-  params: { checkIn?: string; checkOut?: string };
+  params: { facilityId?: string; checkIn?: string; checkOut?: string };
 }) {
   const checkIn = params.checkIn ? parseDateOnly(params.checkIn) : null;
   const checkOut = params.checkOut ? parseDateOnly(params.checkOut) : null;
   const datesOk = !!(checkIn && checkOut && checkOut > checkIn);
 
+  const links = as === "BROKER" ? await prisma.hostBrokerLink.findMany({ where: { brokerId: userId, status: "APPROVED" } }) : [];
+  const owner = as === "HOST" ? userId : { in: links.map((l) => l.hostId) };
+  // Cơ sở người dùng được đặt (CTV: bỏ căn không có quyền)
+  const bookable = (await prisma.property.findMany({
+    where: { sourceType: "HOST_MANAGED", hostId: owner, facilityId: { not: null } },
+    select: { id: true, hostId: true, facility: { select: { id: true, name: true, address: true } } },
+  })).filter((p) => {
+    if (as === "HOST") return true;
+    const eff = effectiveAccess(links.find((l) => l.hostId === p.hostId)!, p.id);
+    return !eff.none && eff.role !== "CARETAKER";
+  });
+  const facilities = [...new Map(bookable.map((p) => [p.facility!.id, p.facility!])).values()].sort((a, b) => a.name.localeCompare(b.name, "vi"));
+  const facility = facilities.find((f) => f.id === params.facilityId) ?? facilities[0];
+
   let list: GroupProperty[] = [];
-  if (datesOk) {
-    const links = as === "BROKER" ? await prisma.hostBrokerLink.findMany({ where: { brokerId: userId, status: "APPROVED" } }) : [];
+  if (datesOk && facility) {
     const all = await prisma.property.findMany({
-      where: { sourceType: "HOST_MANAGED", hostId: as === "HOST" ? userId : { in: links.map((l) => l.hostId) } },
+      where: { sourceType: "HOST_MANAGED", hostId: owner, facilityId: facility.id },
       include: { rooms: { orderBy: { name: "asc" } } },
       orderBy: { name: "asc" },
     });
@@ -57,6 +70,11 @@ export async function GroupBookingPlanner({
   return (
     <div className="space-y-5">
       <form method="GET" action={basePath} className="space-y-4 rounded border border-black bg-white p-4">
+        {facilities.length > 0 && (
+          <Field label="Cơ sở" htmlFor="facilityId">
+            <Select id="facilityId" name="facilityId" defaultValue={facility?.id} options={facilities.map((f) => ({ value: f.id, label: f.address ? `${f.name} — ${f.address}` : f.name }))} />
+          </Field>
+        )}
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Check-in" htmlFor="checkIn"><Input id="checkIn" name="checkIn" type="date" min={as === "BROKER" ? todayVn() : undefined} defaultValue={params.checkIn} className="h-11 text-base" required /></Field>
           <Field label="Check-out" htmlFor="checkOut"><Input id="checkOut" name="checkOut" type="date" defaultValue={params.checkOut} className="h-11 text-base" required /></Field>
@@ -65,7 +83,7 @@ export async function GroupBookingPlanner({
       </form>
       {datesOk && (list.length === 0
         ? <p className="text-sm text-muted-foreground">Chưa có căn nào để đặt.</p>
-        : <GroupBookingForm key={`${params.checkIn}-${params.checkOut}`} as={as} properties={list} checkIn={params.checkIn!} checkOut={params.checkOut!} />)}
+        : <GroupBookingForm key={`${facility?.id}-${params.checkIn}-${params.checkOut}`} as={as} properties={list} checkIn={params.checkIn!} checkOut={params.checkOut!} />)}
     </div>
   );
 }

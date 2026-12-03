@@ -56,7 +56,7 @@ const SELECT = {
   checkIn: true, checkOut: true, checkInTime: true, checkOutTime: true, guestName: true, guestPhone: true, guestCount: true, childCount: true,
   guestTotalPrice: true, nightlyPrices: true, extraFees: true, rentalLabel: true, groupRentalLabel: true,
   hostId: true, brokerId: true, // chỉ dùng nội bộ để tìm SĐT/ngân hàng, KHÔNG trả ra ngoài
-  property: { select: { name: true, address: true, googleMapsUrl: true, checkinGuide: true, houseRules: true, caretakerPhone: true, voucherConfig: true } },
+  property: { select: { name: true, facility: { select: { name: true } }, address: true, googleMapsUrl: true, checkinGuide: true, houseRules: true, caretakerPhone: true, voucherConfig: true } },
   rooms: { select: { room: { select: { name: true } } } },
   addons: { select: { serviceName: true, quantity: true, guestPrice: true } }, // KHÔNG select netPrice
   // Khách trả (vào) và hoàn tiền cho khách (ra); chỉ giao dịch đã xác nhận
@@ -65,11 +65,14 @@ const SELECT = {
 
 type Row = Prisma.BookingGetPayload<{ select: typeof SELECT }>;
 
+/** Tiêu đề phiếu là tên cơ sở; căn nào được thuê ghi ở "Hình thức thuê". */
+const title = (b: Row) => b.property.facility?.name ?? b.property.name;
+
 /** Token riêng của một booking, hoặc token phiếu chung của cả đơn ghép. */
 async function loadByToken(token: string) {
   if (!UUID.test(token)) return null;
   const one = await prisma.booking.findUnique({ where: { voucherToken: token }, select: SELECT });
-  if (one) return { ...one, propertyName: one.property.name, address: one.property.address, roomLabel: one.rentalLabel?.trim() || defaultRentalLabel([one]) };
+  if (one) return { ...one, propertyName: title(one), address: one.property.address, roomLabel: one.rentalLabel?.trim() || defaultRentalLabel([one]) };
   const group = await prisma.booking.findMany({ where: { groupVoucherToken: token }, select: SELECT, orderBy: { bookingCode: "asc" } });
   return group.length ? merge(group) : null;
 }
@@ -93,7 +96,7 @@ function merge(group: Row[]) {
     nightlyPrices: nightly.every((n) => n) ? nightly[0]!.map((n, i) => ({ date: n.date, amount: nightly.reduce((s, x) => s + (x![i]?.amount ?? 0), 0) })) : null,
     addons: list.flatMap((b) => b.addons),
     transactions: list.flatMap((b) => b.transactions),
-    propertyName: uniq(list.map((b) => b.property.name)).join(" + "),
+    propertyName: uniq(list.map(title)).join(" + "),
     address: uniq(list.map((b) => b.property.address)).join("; ") || null,
     roomLabel: first.groupRentalLabel?.trim() || defaultRentalLabel(list),
   };

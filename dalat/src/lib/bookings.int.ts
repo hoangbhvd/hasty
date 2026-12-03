@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { prisma } from "./db";
 import { getVoucherData } from "./voucher";
 import { setRentalLabel } from "./voucher-link";
+import { moveProperty } from "./facilities";
 import { BookingError, createBooking, createGroupBooking, transitionBooking, transitionGroup, type CreateInput } from "./bookings";
 import { expireHold, sendCheckinReminder, sweepExpiredHolds } from "./booking-jobs";
 
@@ -17,6 +18,7 @@ const base = (over: Partial<CreateInput>): CreateInput => ({
   actorId: brokerId, as: "BROKER", propertyId: propId, mode: "CONFIRM", bookingType: "WHOLE_UNIT", roomIds: [],
   checkIn: d("2030-03-01"), checkOut: d("2030-03-03"), guestName: "Khách", guestCount: 2, ...over,
 });
+const facilityOfProp = async () => (await prisma.property.findUniqueOrThrow({ where: { id: propId } })).facilityId!;
 const attempt = (i: CreateInput) => createBooking(i).then(() => "ok", (e) => (e instanceof BookingError ? "blocked" : `ERR ${e}`));
 
 before(async () => {
@@ -143,7 +145,7 @@ test("check-in reminder only for confirmed bookings", async () => {
 
 test("booking ghép: nguyên căn này + phòng lẻ căn khác; trùng ở bất kỳ căn nào thì không tạo gì", async () => {
   const other = await prisma.property.create({
-    data: { sourceType: "HOST_MANAGED", hostId, name: `${tag}-g`, allowWholeUnit: true, allowIndividualRooms: false, baseWeekdayNet: 500, baseWeekendNet: 500 },
+    data: { sourceType: "HOST_MANAGED", hostId, facilityId: await facilityOfProp(), name: `${tag}-g`, allowWholeUnit: true, allowIndividualRooms: false, baseWeekdayNet: 500, baseWeekendNet: 500 },
   });
   const dates = { checkIn: d("2030-09-02"), checkOut: d("2030-09-04") };
   try {
@@ -169,7 +171,7 @@ test("booking ghép: nguyên căn này + phòng lẻ căn khác; trùng ở bấ
 
 test("đơn ghép: phiếu chung cộng tiền + hình thức thuê sửa được; xác nhận/huỷ cả đơn", async () => {
   const other = await prisma.property.create({
-    data: { sourceType: "HOST_MANAGED", hostId, name: "Căn 3", allowWholeUnit: true, baseWeekdayNet: 500, baseWeekendNet: 500 },
+    data: { sourceType: "HOST_MANAGED", hostId, facilityId: await facilityOfProp(), name: "Căn 3", allowWholeUnit: true, baseWeekdayNet: 500, baseWeekendNet: 500 },
   });
   const dates = { checkIn: d("2030-10-07"), checkOut: d("2030-10-09") };
   try {
@@ -201,5 +203,23 @@ test("đơn ghép: phiếu chung cộng tiền + hình thức thuê sửa đư�
     await prisma.conversation.deleteMany({ where });
     await prisma.booking.deleteMany({ where: { checkIn: dates.checkIn, propertyId: { in: [other.id, propId] } } });
     await prisma.property.delete({ where: { id: other.id } });
+  }
+});
+
+test("cơ sở: căn tự gắn cơ sở theo địa chỉ; đơn ghép khác cơ sở bị chặn", async () => {
+  const mk = (name: string, address?: string) => prisma.property.create({ data: { sourceType: "HOST_MANAGED", hostId, name: `${tag}-${name}`, address, allowWholeUnit: true, baseWeekdayNet: 1, baseWeekendNet: 1 } });
+  const a = await mk("c1", "12 Đồi Thông"), b = await mk("c2", " 12 đồi thông "), c = await mk("c3", "Nơi khác");
+  try {
+    assert.ok(a.facilityId && a.facilityId === b.facilityId);
+    assert.notEqual(a.facilityId, c.facilityId);
+    const dates = { checkIn: d("2030-11-04"), checkOut: d("2030-11-05"), actorId: hostId, as: "HOST" as const };
+    await assert.rejects(createGroupBooking([base({ ...dates, propertyId: a.id }), base({ ...dates, propertyId: c.id })]), /cùng một cơ sở/);
+    await moveProperty(hostId, c.id, a.facilityId!);
+    assert.equal((await prisma.property.findUniqueOrThrow({ where: { id: c.id } })).address, "12 Đồi Thông");
+    await assert.rejects(moveProperty(otherBrokerId, c.id, a.facilityId!));
+  } finally {
+    const ids = [a.id, b.id, c.id];
+    await prisma.property.deleteMany({ where: { id: { in: ids } } });
+    await prisma.facility.deleteMany({ where: { hostId, properties: { none: {} } } });
   }
 });

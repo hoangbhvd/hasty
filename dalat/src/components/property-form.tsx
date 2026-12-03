@@ -8,6 +8,7 @@ import { AREA_LABEL, ROAD_LABEL, SLOPE_LABEL, VIEW_OPTIONS, enumOptions } from "
 import type { FormState } from "@/app/(auth)/actions";
 
 export type PropertyDefaults = {
+  facilityId?: string | null;
   name?: string; description?: string | null; area?: string; distanceToMarketKm?: number | null;
   roadAccess?: string; slopeLevel?: string; address?: string | null; googleMapsUrl?: string | null; checkinGuide?: string | null;
   caretakerPhone?: string | null; houseRules?: string | null; allowWholeUnit?: boolean; allowIndividualRooms?: boolean;
@@ -17,8 +18,10 @@ export type PropertyDefaults = {
 };
 
 export function PropertyForm({
-  action, defaults = {}, submitLabel,
+  action, defaults = {}, submitLabel, facilities,
 }: {
+  /** Chỉ khi tạo căn: chọn cơ sở chứa căn */
+  facilities?: { id: string; name: string }[];
   action: (s: FormState, fd: FormData) => Promise<FormState>;
   defaults?: PropertyDefaults;
   submitLabel: string;
@@ -31,6 +34,12 @@ export function PropertyForm({
     <form ref={ref} onSubmit={onSubmit} className="space-y-6">
       <section className="space-y-4">
         <h2 className="font-semibold">Thông tin chung</h2>
+        {facilities && (
+          <Field label="Thuộc cơ sở" htmlFor="facilityId" hint="Địa chỉ và bản đồ lấy theo cơ sở đã chọn">
+            <Select id="facilityId" name="facilityId" defaultValue={defaults.facilityId ?? facilities[0]?.id ?? ""}
+              options={[...facilities.map((f) => ({ value: f.id, label: f.name })), { value: "", label: "+ Cơ sở mới (theo tên và địa chỉ của căn này)" }]} />
+          </Field>
+        )}
         <Field label="Tên căn" htmlFor="name">
           <Input id="name" name="name" defaultValue={defaults.name} className="h-11 text-base" required />
         </Field>

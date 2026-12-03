@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
 import { requireUser } from "@/lib/session";
 import { getHostProperty } from "@/lib/access";
+import { facilityFor } from "@/lib/facilities";
 import { normalizePhone } from "@/lib/phone";
 import { amenitiesFromForm, propertyFromForm, roomSchema, TierEnum, optMoney } from "@/lib/validators";
 import { parseDateOnly } from "@/lib/format";
@@ -50,8 +51,13 @@ export async function createPropertyAction(_: FormState, fd: FormData): Promise<
   const user = await requireHost();
   const r = propertyData(fd);
   if ("error" in r) return { error: r.error };
+  const chosen = String(fd.get("facilityId") ?? "");
+  let facility = {};
+  if (chosen) {
+    try { facility = await facilityFor(user.id, chosen); } catch { return { error: "Không tìm thấy cơ sở" }; }
+  }
   const p = await prisma.property.create({
-    data: { ...r.data, sourceType: "HOST_MANAGED", hostId: user.id },
+    data: { ...r.data, ...facility, sourceType: "HOST_MANAGED", hostId: user.id },
   });
   redirect(`/host/properties/${p.id}`);
 }
@@ -61,7 +67,10 @@ export async function updatePropertyAction(id: string, _: FormState, fd: FormDat
   if (!(await getHostProperty(user.id, id))) return { error: "Không tìm thấy căn" };
   const r = propertyData(fd);
   if ("error" in r) return { error: r.error };
-  await prisma.property.update({ where: { id }, data: r.data });
+  const cur = await prisma.property.findUnique({ where: { id }, select: { facilityId: true } });
+  // Cơ sở đã nhập địa chỉ/bản đồ thì căn luôn theo cơ sở
+  const facility = cur?.facilityId ? await facilityFor(user.id, cur.facilityId) : {};
+  await prisma.property.update({ where: { id }, data: { ...r.data, ...facility } });
   revalidatePath(`/host/properties/${id}`);
   revalidatePath("/host/properties");
   return {};

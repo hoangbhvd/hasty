@@ -237,6 +237,10 @@ export async function createGroupBooking(inputs: CreateInput[]) {
   if (inputs.length === 0) throw new BookingError("Chọn ít nhất một căn hoặc phòng");
   if (new Set(inputs.map((i) => i.propertyId)).size !== inputs.length) throw new BookingError("Mỗi căn chỉ chọn một lần (nguyên căn hoặc phòng lẻ)");
   if (inputs.length === 1) return [await createBooking(inputs[0])];
+  const places = await prisma.property.findMany({ where: { id: { in: inputs.map((i) => i.propertyId) } }, select: { facilityId: true } });
+  if (places.length !== inputs.length || !places[0].facilityId || places.some((p) => p.facilityId !== places[0].facilityId)) {
+    throw new BookingError("Booking ghép chỉ gồm các căn trong cùng một cơ sở");
+  }
   // Khoá theo thứ tự id cố định để hai đơn ghép đồng thời không khoá chéo nhau
   const sorted = [...inputs].sort((a, b) => a.propertyId.localeCompare(b.propertyId));
   const groupId = randomUUID();

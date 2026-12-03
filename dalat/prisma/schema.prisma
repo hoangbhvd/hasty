@@ -235,11 +235,29 @@ model HostBrokerLink {
 }
 
 // ───────────── 3.2 Properties, Rooms ─────────────
+/// Cơ sở (một homestay/khách sạn tại một địa chỉ): gồm nhiều Căn (Property), mỗi căn nhiều Phòng.
+/// Trigger trong DB tự tạo / gắn cơ sở khi thêm căn mà không chọn.
+model Facility {
+  id                String   @id @default(uuid()) @db.Uuid
+  hostId            String?  @map("host_id") @db.Uuid
+  createdByBrokerId String?  @map("created_by_broker_id") @db.Uuid
+  name              String
+  address           String?
+  googleMapsUrl     String?  @map("google_maps_url")
+  createdAt         DateTime @default(now()) @map("created_at")
+
+  properties Property[]
+
+  @@index([hostId])
+  @@map("facilities")
+}
+
 model Property {
   id                String     @id @default(uuid()) @db.Uuid
   sourceType        SourceType @default(HOST_MANAGED) @map("source_type")
   hostId            String?    @map("host_id") @db.Uuid
   createdByBrokerId String?    @map("created_by_broker_id") @db.Uuid
+  facilityId        String?    @map("facility_id") @db.Uuid
   externalHostName  String?    @map("external_host_name")
   externalHostPhone String?    @map("external_host_phone")
 
@@ -278,6 +296,7 @@ model Property {
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
+  facility        Facility? @relation(fields: [facilityId], references: [id])
   host            User? @relation("PropertyHost", fields: [hostId], references: [id])
   createdByBroker User? @relation("PropertyBrokerCreator", fields: [createdByBrokerId], references: [id])
 
@@ -290,6 +309,7 @@ model Property {
 
   @@index([hostId])
   @@index([createdByBrokerId])
+  @@index([facilityId])
   @@map("properties")
 }
 

@@ -11,7 +11,7 @@ export type NavItem = {
 export const NAV: Record<Mode, NavItem[]> = {
   host: [
     { href: "/host", label: "Tổng quan", icon: LayoutDashboard, ready: true },
-    { href: "/host/properties", label: "Căn của tôi", icon: Building2, ready: true, bottom: 2 },
+    { href: "/host/properties", label: "Cơ sở & căn", icon: Building2, ready: true, bottom: 2 },
     { href: "/host/calendar", label: "Lịch", icon: CalendarDays, ready: true, bottom: 1 },
     { href: "/host/requests", label: "Tìm gấp", icon: Flame, ready: true, bottom: 3 },
     { href: "/host/chat", label: "Chat", icon: MessageCircle, ready: true, bottom: 4, badge: "chat" },

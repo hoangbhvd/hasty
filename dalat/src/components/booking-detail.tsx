@@ -53,6 +53,7 @@ export async function BookingDetail({ userId, bookingId, viewer }: { userId: str
       })
     : [];
 
+  const facility = b.property.facilityId ? await prisma.facility.findUnique({ where: { id: b.property.facilityId }, select: { name: true } }) : null;
   const isCreator = (b.brokerId ?? b.hostId ?? userId) === userId;
   // Người tạo đơn ghép gửi khách MỘT phiếu chung; các bên khác chỉ thấy phiếu của riêng booking mình
   const groupVoucher = isCreator && siblings.length > 0 && !!b.groupVoucherToken;
@@ -107,6 +108,7 @@ export async function BookingDetail({ userId, bookingId, viewer }: { userId: str
       <section className="space-y-2 rounded border border-black bg-white p-4 shadow-brutal-sm md:brutal-card">
         <dl className="text-sm">
           <Row k="Căn" v={b.property.name} />
+          {facility && facility.name !== b.property.name && <Row k="Cơ sở" v={facility.name} />}
           <Row k="Hạng phòng" v={roomText || "—"} />
           <Row k="Nhận → trả phòng" v={`${stay.checkin_time} ${formatDateVi(b.checkIn)} → ${stay.checkout_time} ${formatDateVi(b.checkOut)}`} />
           <Row k="Số khách" v={guestsText(b.guestCount, b.childCount)} />
@@ -130,7 +132,7 @@ export async function BookingDetail({ userId, bookingId, viewer }: { userId: str
       <section className="space-y-2 rounded border border-black bg-white p-4 shadow-brutal-sm md:brutal-card">
         <h2 className="font-bold">Booking Confirmation gửi khách{groupVoucher ? " (phiếu chung cả đơn)" : ""}</h2>
         <p className="text-xs text-muted-foreground">Trang công khai, không hiển thị giá Net, hoa hồng hay công nợ.</p>
-        <VoucherLinkPanel bookingId={b.id} url={voucherUrl} expiresAt={b.voucherExpiresAt?.toISOString() ?? null} expired={isVoucherExpired(b.voucherExpiresAt)} guestName={b.guestName} propertyName={[...new Set((members.length ? members : [b]).map((m) => m.property.name))].join(" + ")} code={b.bookingCode} />
+        <VoucherLinkPanel bookingId={b.id} url={voucherUrl} expiresAt={b.voucherExpiresAt?.toISOString() ?? null} expired={isVoucherExpired(b.voucherExpiresAt)} guestName={b.guestName} propertyName={facility?.name ?? b.property.name} code={b.bookingCode} />
         {isCreator && <RentalLabelForm bookingId={b.id} value={(groupVoucher ? b.groupRentalLabel : b.rentalLabel) ?? ""} fallback={rentalFallback} />}
       </section>
 

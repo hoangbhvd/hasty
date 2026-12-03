@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/db";
+import { MovePropertyForm } from "@/components/facility-forms";
+import { hostFacilities } from "@/lib/facilities";
 import { requireUser } from "@/lib/session";
 import { getHostProperty } from "@/lib/access";
 import { PropertyForm, type PropertyDefaults } from "@/components/property-form";
@@ -52,9 +54,11 @@ export default async function EditPropertyPage({ params }: { params: Promise<{ i
   return (
     <div className="max-w-3xl space-y-8">
       <div>
-        <Link href="/host/properties" className="text-sm text-muted-foreground">← Căn của tôi</Link>
+        <Link href="/host/properties" className="text-sm text-muted-foreground">← Cơ sở của tôi</Link>
         <h1 className="text-2xl font-semibold">{p.name}</h1>
       </div>
+
+      <MovePropertyForm propertyId={id} current={p.facilityId ?? ""} facilities={await hostFacilities(user.id)} />
 
       <PropertyForm action={updatePropertyAction.bind(null, id)} defaults={defaults} submitLabel="Lưu thay đổi" />
 
