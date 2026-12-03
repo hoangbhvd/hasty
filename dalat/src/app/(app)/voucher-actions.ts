@@ -48,7 +48,9 @@ export async function saveVoucherConfigAction(propertyId: string, _: FormState, 
   const config = configFromForm(fd, { cover, logo, mode: prev.mode, pdfme: prev.pdfme_config });
   await prisma.property.update({ where: { id: propertyId }, data: { voucherConfig: config } });
   revalidatePath(`/host/properties/${propertyId}`);
+  revalidatePath(`/host/properties/${propertyId}/template`);
   revalidatePath(`/broker/properties/${propertyId}`);
+  revalidatePath(`/broker/properties/${propertyId}/template`);
   return {};
 }
 
@@ -93,7 +95,9 @@ async function savePdfme(propertyId: string, patch: (c: VoucherConfig) => Vouche
   if (!cur) return { error: "Không có quyền" };
   await prisma.property.update({ where: { id: propertyId }, data: { voucherConfig: patch(cur.config) } });
   revalidatePath(`/host/properties/${propertyId}`);
+  revalidatePath(`/host/properties/${propertyId}/template`);
   revalidatePath(`/broker/properties/${propertyId}`);
+  revalidatePath(`/broker/properties/${propertyId}/template`);
   return {};
 }
 

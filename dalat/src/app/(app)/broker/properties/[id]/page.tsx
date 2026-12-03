@@ -15,8 +15,6 @@ import { ActionButton } from "@/components/action-button";
 import { AREA_LABEL, ROAD_LABEL, SLOPE_LABEL } from "@/lib/labels";
 import { formatVnd } from "@/lib/format";
 import { r2Configured } from "@/lib/r2";
-import { VoucherStudio } from "@/components/voucher-studio";
-import { parseVoucherConfig } from "@/lib/voucher-config";
 import { deleteExternalPropertyAction } from "../actions";
 import { openChatAction } from "@/app/(app)/chat-actions";
 import { BookingList, bookingInclude, toRow } from "@/components/booking-list";
@@ -31,10 +29,9 @@ export default async function BrokerPropertyPage({ params, searchParams }: { par
   const visible = await getBrokerVisibleProperty(user.id, id);
   if (!visible) notFound();
 
-  const [p, rooms, media] = await Promise.all([
+  const [p, rooms] = await Promise.all([
     prisma.property.findUniqueOrThrow({ where: { id }, include: { host: { select: { fullName: true } } } }),
     prisma.room.findMany({ where: { propertyId: id }, orderBy: { name: "asc" } }),
-    prisma.propertyMedia.findMany({ where: { propertyId: id }, orderBy: { sortOrder: "asc" }, include: { room: true } }),
   ]);
   const gallery = (await loadGallery(id))!;
   const external = p.sourceType === "BROKER_EXTERNAL";
@@ -42,7 +39,6 @@ export default async function BrokerPropertyPage({ params, searchParams }: { par
     ? await prisma.booking.findMany({ where: { propertyId: id, brokerId: user.id }, orderBy: { checkIn: "desc" }, take: 100, include: bookingInclude })
     : [];
   const bookings = rawBookings.map(toRow);
-  const recentBookings = [...rawBookings].sort((x, y) => y.createdAt.getTime() - x.createdAt.getTime()).slice(0, 8);
   const upcoming = bookings.filter((b) => ["HOLDING", "CONFIRMED", "CHECKED_IN"].includes(b.status)).reverse();
   const past = bookings.filter((b) => ["CHECKED_OUT", "CANCELLED"].includes(b.status));
   const am = (p.amenities ?? {}) as Amen;
@@ -139,16 +135,10 @@ export default async function BrokerPropertyPage({ params, searchParams }: { par
       </section>
 
       {external && (
-        <section className="space-y-3">
-          <h2 className="font-semibold">Mẫu Booking Confirmation</h2>
-          <VoucherStudio
-            propertyId={id}
-            config={parseVoucherConfig(p.voucherConfig)}
-            images={media.filter((m) => m.mediaType === "IMAGE").map((m) => ({ url: m.url }))}
-          propertyName={p.name} address={p.address} r2Ready={r2Configured()}
-            previews={recentBookings.map((x) => ({ token: x.voucherToken, label: `${x.bookingCode} · ${x.guestName}` }))}
-          />
-        </section>
+        <Link href={`/broker/properties/${id}/template`} className="flex min-h-12 items-center justify-between gap-3 rounded border border-black bg-white px-4 py-2 hover:bg-muted">
+          <span className="font-semibold">Mẫu phiếu xác nhận</span>
+          <span className="text-sm text-muted-foreground">Mở trang riêng →</span>
+        </Link>
       )}
 
       {external && (

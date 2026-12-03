@@ -17,8 +17,6 @@ import { ActionButton } from "@/components/action-button";
 import { formatVnd, parseDateOnly, todayVn, toDateOnly } from "@/lib/format";
 import { TIER_LABEL } from "@/lib/labels";
 import { r2Configured } from "@/lib/r2";
-import { VoucherStudio } from "@/components/voucher-studio";
-import { parseVoucherConfig } from "@/lib/voucher-config";
 import { deletePropertyAction, updatePropertyAction } from "../actions";
 
 export default async function EditPropertyPage({ params }: { params: Promise<{ id: string }> }) {
@@ -26,7 +24,7 @@ export default async function EditPropertyPage({ params }: { params: Promise<{ i
   const user = await requireUser();
   if (!/^[0-9a-f-]{36}$/.test(id) || !(await getHostProperty(user.id, id))) notFound();
 
-  const [p, rooms, media, specials, recentBookings] = await Promise.all([
+  const [p, rooms, media, specials] = await Promise.all([
     prisma.property.findUniqueOrThrow({ where: { id } }),
     prisma.room.findMany({ where: { propertyId: id }, orderBy: { name: "asc" } }),
     prisma.propertyMedia.findMany({ where: { propertyId: id }, orderBy: { sortOrder: "asc" }, include: { room: true } }),
@@ -36,7 +34,6 @@ export default async function EditPropertyPage({ params }: { params: Promise<{ i
       take: 200,
       include: { room: true },
     }),
-    prisma.booking.findMany({ where: { propertyId: id }, orderBy: { createdAt: "desc" }, take: 8, select: { voucherToken: true, bookingCode: true, guestName: true } }),
   ]);
 
   const defaults: PropertyDefaults = {
@@ -85,16 +82,10 @@ export default async function EditPropertyPage({ params }: { params: Promise<{ i
           }))}
         />
       </Collapse>
-      <Collapse title="Mẫu phiếu xác nhận" hint="Màu, logo, điều khoản gửi khách">
-        <p className="text-sm text-muted-foreground">Phiếu xác nhận gửi khách (xuất PNG / PDF A4). Không bao giờ hiển thị giá Net.</p>
-        <VoucherStudio
-          propertyId={id}
-          config={parseVoucherConfig(p.voucherConfig)}
-          images={media.filter((m) => m.mediaType === "IMAGE").map((m) => ({ url: m.url }))}
-          propertyName={p.name} address={p.address} r2Ready={r2Configured()}
-          previews={recentBookings.map((x) => ({ token: x.voucherToken, label: `${x.bookingCode} · ${x.guestName}` }))}
-        />
-      </Collapse>
+      <Link href={`/host/properties/${id}/template`} className="flex min-h-12 items-center justify-between gap-3 rounded border border-black bg-white px-4 py-2 hover:bg-muted">
+        <span className="font-semibold">Mẫu phiếu xác nhận</span>
+        <span className="text-sm text-muted-foreground">Mở trang riêng →</span>
+      </Link>
       </div>
 
       <section className="border-t pt-6">
