@@ -1,15 +1,14 @@
 import Link from "next/link";
 import { requireUser } from "@/lib/session";
-import { GroupBookingPlanner } from "@/components/group-booking-planner";
+import { GroupBookingPlanner, type PlannerParams } from "@/components/group-booking-planner";
 
-export default async function BrokerGroupBookingPage({ searchParams }: { searchParams: Promise<{ facilityId?: string; checkIn?: string; checkOut?: string }> }) {
+export default async function BrokerNewBookingPage({ searchParams }: { searchParams: Promise<PlannerParams> }) {
   const sp = await searchParams;
   const user = await requireUser();
   return (
     <div className="max-w-2xl space-y-4">
-      <Link href="/broker/search" className="text-sm text-muted-foreground">← Quay lại</Link>
-      <h1 className="text-2xl font-semibold">Booking ghép nhiều căn</h1>
-      <p className="text-sm text-muted-foreground">Một khách đặt cùng lúc nhiều căn / phòng trong cùng một cơ sở, ví dụ nguyên căn này và phòng lẻ căn khác.</p>
+      <Link href="/broker/bookings" className="text-sm text-muted-foreground">← Booking</Link>
+      <h1 className="text-2xl font-semibold">Tạo booking</h1>
       <GroupBookingPlanner as="BROKER" userId={user.id} basePath="/broker/book-group" params={sp} />
     </div>
   );

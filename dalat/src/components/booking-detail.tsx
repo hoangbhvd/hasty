@@ -98,7 +98,7 @@ export async function BookingDetail({ userId, bookingId, viewer }: { userId: str
 
       {siblings.length > 0 && (
         <section className="space-y-2 rounded border border-black bg-white p-4">
-          <h2 className="font-semibold">Đơn ghép: {siblings.length + 1} căn</h2>
+          <h2 className="font-semibold">Booking gồm {siblings.length + 1} căn · Tổng {[b, ...siblings].filter((m) => m.status !== "CANCELLED").reduce((t, m) => t + Number(m.guestTotalPrice), 0).toLocaleString("vi-VN")}đ</h2>
           <p className="text-sm text-muted-foreground">Xác nhận, huỷ và phiếu gửi khách làm chung cho cả đơn; thanh toán ghi nhận ở từng booking.</p>
           <GroupActions id={b.id} statuses={[b, ...siblings].map((m) => m.status)} />
           <ul className="space-y-1 text-sm">

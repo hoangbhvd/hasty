@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireUser } from "@/lib/session";
-import { BookingError, createBooking, createGroupBooking, editBooking, markCleaned, transitionBooking, transitionGroup, type Transition } from "@/lib/bookings";
+import { BookingError, createGroupBooking, editBooking, markCleaned, transitionBooking, transitionGroup, type Transition } from "@/lib/bookings";
 import { accessOnProperty } from "@/lib/staff";
 import { prisma } from "@/lib/db";
 import { cancelBookingJobs, scheduleCheckinReminder, scheduleHoldExpiry } from "@/lib/queue";
@@ -16,74 +16,6 @@ import { TIME } from "@/lib/voucher-config";
 import { optMoney, optPhone, optText } from "@/lib/validators";
 import type { FormState } from "@/app/(auth)/actions";
 
-const schema = z.object({
-  as: z.enum(["HOST", "BROKER"]),
-  mode: z.enum(["HOLD", "CONFIRM"]),
-  propertyId: z.uuid(),
-  bookingType: z.enum(["WHOLE_UNIT", "ROOMS"]),
-  roomIds: z.array(z.uuid()),
-  checkIn: z.string(),
-  checkOut: z.string(),
-  guestName: z.string().trim().min(2, "Nhập tên khách").max(100),
-  guestPhone: optPhone,
-  guestCount: z.coerce.number().int().min(1, "Số người lớn tối thiểu 1").max(100),
-  childCount: z.coerce.number().int().min(0, "Số trẻ em không hợp lệ").max(100).catch(0),
-  guestNote: optText,
-  guestTotalPrice: optMoney,
-  hostNetPrice: optMoney,
-  nightlyPrices: z.string().optional().transform((s) => (s ? s.split(",").map((x) => Number(x)) : undefined)),
-  checkInTime: z.string().regex(TIME, "Giờ nhận phòng không hợp lệ").optional().catch(undefined),
-  checkOutTime: z.string().regex(TIME, "Giờ trả phòng không hợp lệ").optional().catch(undefined),
-  manualRoomInfo: optText,
-});
-
-export async function createBookingAction(_: FormState, fd: FormData): Promise<FormState> {
-  const user = await requireUser();
-  const raw = Object.fromEntries(fd.entries());
-  const parsed = schema.safeParse({ ...raw, roomIds: fd.getAll("roomIds").map(String) });
-  if (!parsed.success) return { error: parsed.error.issues[0].message };
-  const v = parsed.data;
-
-  if (v.as === "HOST" && !user.isHost) return { error: "Tài khoản chưa bật chế độ Chủ nhà" };
-  if (v.as === "BROKER" && !user.isBroker) return { error: "Tài khoản chưa bật chế độ CTV" };
-  const checkIn = parseDateOnly(v.checkIn);
-  const checkOut = parseDateOnly(v.checkOut);
-  if (!checkIn || !checkOut) return { error: "Ngày không hợp lệ" };
-
-  let booking;
-  try {
-    booking = await createBooking({
-      actorId: user.id, as: v.as, mode: v.mode, propertyId: v.propertyId, bookingType: v.bookingType,
-      roomIds: v.roomIds, checkIn, checkOut, guestName: v.guestName,
-      guestPhone: v.guestPhone ? (normalizePhone(v.guestPhone) ?? v.guestPhone) : undefined,
-      guestCount: v.guestCount, childCount: v.childCount, guestNote: v.guestNote,
-      guestTotalPrice: v.guestTotalPrice, nightlyPrices: v.nightlyPrices, checkInTime: v.checkInTime, checkOutTime: v.checkOutTime, hostNetPrice: v.hostNetPrice, manualRoomInfo: v.manualRoomInfo,
-    });
-  } catch (e) {
-    if (e instanceof BookingError) return { error: e.message };
-    console.error(e);
-    return { error: "Không tạo được booking, thử lại" };
-  }
-
-  // Job nền (lỗi Redis không làm hỏng booking — worker còn có job quét dự phòng)
-  if (booking.status === "HOLDING" && booking.holdExpiresAt) await scheduleHoldExpiry(booking.id, booking.holdExpiresAt);
-  if (booking.status === "CONFIRMED") await scheduleCheckinReminder(booking.id, booking.checkIn);
-  const access = v.as === "BROKER" && booking.status === "CONFIRMED" ? await accessOnProperty(user.id, booking.propertyId) : null;
-  if (access?.role === "CO_HOST") {
-    // Co-host chốt ngay không qua chủ duyệt → báo chủ nhà
-    const prop = await prisma.property.findUnique({ where: { id: booking.propertyId }, select: { name: true } });
-    await notifyUsers([booking.hostId], `Co-host ${user.fullName} vừa chốt đơn mới tại ${prop?.name ?? "căn"} ngày ${v.checkIn} - ${v.checkOut}`, `/host/bookings/${booking.id}`);
-  } else {
-    await notifyUsers([booking.hostId === user.id ? null : booking.hostId], `Booking mới ${booking.bookingCode} — ${booking.guestName}`, `/host/bookings/${booking.id}`);
-  }
-  await emitToUsers([booking.hostId, booking.brokerId], "booking:update", { bookingId: booking.id, propertyId: booking.propertyId });
-
-  revalidatePath("/host/calendar");
-  revalidatePath("/broker/bookings");
-  // Mở thẳng booking vừa tạo để gửi phiếu xác nhận cho khách
-  redirect(`/${v.as === "HOST" ? "host" : "broker"}/bookings/${booking.id}`);
-}
-
 const groupSchema = z.object({
   as: z.enum(["HOST", "BROKER"]),
   mode: z.enum(["HOLD", "CONFIRM"]),
@@ -93,6 +25,7 @@ const groupSchema = z.object({
     roomIds: z.array(z.uuid()),
     guestTotalPrice: z.number().int().min(0).optional(),
     hostNetPrice: z.number().int().min(0).optional(),
+    nightlyPrices: z.array(z.number().int().min(0)).max(60).optional(),
   })).min(1, "Chọn ít nhất một căn hoặc phòng").max(20),
   checkIn: z.string(),
   checkOut: z.string(),
@@ -101,6 +34,8 @@ const groupSchema = z.object({
   guestCount: z.coerce.number().int().min(1, "Số người lớn tối thiểu 1").max(100),
   childCount: z.coerce.number().int().min(0, "Số trẻ em không hợp lệ").max(100).catch(0),
   guestNote: optText,
+  checkInTime: z.string().regex(TIME, "Giờ nhận phòng không hợp lệ").optional().catch(undefined),
+  checkOutTime: z.string().regex(TIME, "Giờ trả phòng không hợp lệ").optional().catch(undefined),
 });
 
 /** Booking ghép nhiều căn cho một khách. */
@@ -122,7 +57,7 @@ export async function createGroupBookingAction(_: FormState, fd: FormData): Prom
     bookings = await createGroupBooking(v.items.map((it) => ({
       ...it, actorId: user.id, as: v.as, mode: v.mode, checkIn, checkOut, guestName: v.guestName,
       guestPhone: v.guestPhone ? (normalizePhone(v.guestPhone) ?? v.guestPhone) : undefined,
-      guestCount: v.guestCount, childCount: v.childCount, guestNote: v.guestNote,
+      guestCount: v.guestCount, childCount: v.childCount, guestNote: v.guestNote, checkInTime: v.checkInTime, checkOutTime: v.checkOutTime,
     })));
   } catch (e) {
     if (e instanceof BookingError) return { error: e.message };
@@ -133,7 +68,14 @@ export async function createGroupBookingAction(_: FormState, fd: FormData): Prom
   for (const b of bookings) {
     if (b.status === "HOLDING" && b.holdExpiresAt) await scheduleHoldExpiry(b.id, b.holdExpiresAt);
     if (b.status === "CONFIRMED") await scheduleCheckinReminder(b.id, b.checkIn);
-    await notifyUsers([b.hostId === user.id ? null : b.hostId], `Booking mới ${b.bookingCode} — ${b.guestName} (đơn ghép ${bookings.length} căn)`, `/host/bookings/${b.id}`);
+    const access = v.as === "BROKER" && b.status === "CONFIRMED" ? await accessOnProperty(user.id, b.propertyId) : null;
+    if (access?.role === "CO_HOST") {
+      // Co-host chốt ngay không qua chủ duyệt → báo chủ nhà
+      const prop = await prisma.property.findUnique({ where: { id: b.propertyId }, select: { name: true } });
+      await notifyUsers([b.hostId], `Co-host ${user.fullName} vừa chốt đơn mới tại ${prop?.name ?? "căn"} ngày ${v.checkIn} - ${v.checkOut}`, `/host/bookings/${b.id}`);
+    } else {
+      await notifyUsers([b.hostId === user.id ? null : b.hostId], `Booking mới ${b.bookingCode} — ${b.guestName}${bookings.length > 1 ? ` (${bookings.length} căn)` : ""}`, `/host/bookings/${b.id}`);
+    }
     await emitToUsers([b.hostId, b.brokerId], "booking:update", { bookingId: b.id, propertyId: b.propertyId });
   }
   revalidatePath("/host/calendar");
