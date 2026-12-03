@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import { withUser } from "@/lib/db";
 import { parseMonth } from "@/lib/calendar";
+import { calendarColumns, UNIT_COLS, UnitRow } from "@/lib/units";
 import { CalBlock, CalendarGrid, CalendarNav, Legend } from "@/components/CalendarGrid";
 
 export default async function BrokerCalendar({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ m?: string }> }) {
@@ -17,7 +18,7 @@ export default async function BrokerCalendar({ params, searchParams }: { params:
     const [p] = await q<{ name: string }>(
       `select p.name from properties p join broker_links l on l.property_id=p.id and l.broker_id=$2 and l.status='active' where p.id=$1`, [id, uid]);
     if (!p) return null;
-    const units = await q<{ id: string; name: string }>("select id,name from units where property_id=$1 and active order by created_at", [id]);
+    const units = calendarColumns(await q<UnitRow>(`select ${UNIT_COLS} from units where property_id=$1 order by created_at`, [id]));
     const blocks: CalBlock[] = [];
     for (const u of units) {
       // Chỉ lộ khoảng ngày bận, không lộ tên khách / broker khác

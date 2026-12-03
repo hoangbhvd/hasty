@@ -21,4 +21,3 @@ export const AMENITIES: { key: string; label: string; group: string }[] = [
 ];
 export const AMENITY_LABEL: Record<string, string> = Object.fromEntries(AMENITIES.map((a) => [a.key, a.label]));
 export const TYPE_LABEL: Record<string, string> = { homestay: "Homestay", hotel: "Khách sạn nhỏ" };
-export const MODE_LABEL: Record<string, string> = { room: "Bán theo phòng", whole: "Bán nguyên căn" };

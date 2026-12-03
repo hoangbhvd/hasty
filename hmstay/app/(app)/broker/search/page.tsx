@@ -18,7 +18,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
 
   const data = ok ? await withUser(uid, async (q) => {
     const hits = await q<Hit>(
-      `select u.id unit_id, u.name unit_name, u.capacity, u.min_nights, u.description,
+      `select u.id unit_id, unit_label(u.id) unit_name, u.capacity, u.min_nights, u.description,
               p.id pid, p.name pname, p.area, p.address, p.type, p.amenities,
               (select storage_key from property_images i where i.property_id=p.id order by sort_order, created_at limit 1) image
        from units u join properties p on p.id=u.property_id
@@ -27,7 +27,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
          and ($6 = '' or p.area ilike '%' || $6 || '%' or p.address ilike '%' || $6 || '%' or p.name ilike '%' || $6 || '%')
          and ($7 = '' or p.type::text = $7)
          and not exists (select 1 from unit_busy_ranges(u.id, $2::date, $3::date))
-       order by p.name, u.created_at`, [uid, ci, co, g, n, area, type === "hotel" || type === "homestay" ? type : ""]);
+       order by p.name, coalesce(u.parent_id,u.id), u.parent_id nulls first, u.created_at`, [uid, ci, co, g, n, area, type === "hotel" || type === "homestay" ? type : ""]);
     const ids = hits.map((h) => h.unit_id);
     const rates = ids.length ? await q<Rate>("select unit_id, broker_id, weekday_price, weekend_price from net_rates where unit_id = any($1::uuid[]) and (broker_id=$2 or broker_id is null)", [ids, uid]) : [];
     const seasons = ids.length ? await q<SeasonRow>("select unit_id, start_date, end_date, weekday_price, weekend_price from rate_seasons where unit_id = any($1::uuid[]) order by created_at", [ids]) : [];
@@ -87,7 +87,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
                   <span><b>{r.unit_name}</b> <span className="text-slate-500">· {r.capacity} khách{r.min_nights > 1 ? ` · tối thiểu ${r.min_nights} đêm` : ""}</span></span>
                   <span className="flex items-center gap-3">
                     <span>Net {n} đêm: <b>{vnd(r.net)}</b> <span className="text-xs text-slate-500">({vnd(Math.round(r.net / n))}/đêm)</span></span>
-                    <Link href={`/broker/${head.pid}?${qs}#u-${r.unit_id}`} className="btn">Báo giá</Link>
+                    <Link href={`/broker/${head.pid}?${qs}&pick=${r.unit_id}#u-${r.unit_id}`} className="btn">Báo giá</Link>
                   </span>
                 </li>
               ))}

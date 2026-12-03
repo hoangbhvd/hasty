@@ -17,7 +17,7 @@ export default async function BrokerHome({ searchParams }: { searchParams: Promi
   const d = await withUser(uid, async (q) => ({
     stats: await brokerMonthStats(q, uid, m.start, m.endExclusive),
     tasks: await q<Task>(
-      `select b.id, b.guest_name, b.status, b.check_in, b.check_out, b.sell_total, u.name unit_name, p.name property_name, floor(extract(epoch from (b.hold_expires_at - now())))::int secs_left
+      `select b.id, b.guest_name, b.status, b.check_in, b.check_out, b.sell_total, booking_label(b.unit_id, b.extra_unit_ids) unit_name, p.name property_name, floor(extract(epoch from (b.hold_expires_at - now())))::int secs_left
        from bookings b join units u on u.id=b.unit_id join properties p on p.id=u.property_id
        where b.broker_id=$1 and b.status in ('quoted','holding','deposit_reported')
        order by (b.status='holding') desc, b.hold_expires_at nulls last, b.check_in limit 12`, [uid]),
@@ -26,7 +26,7 @@ export default async function BrokerHome({ searchParams }: { searchParams: Promi
        join broker_links l on l.property_id=p.id and l.broker_id=$1 and l.status='active' order by p.name`, [uid]),
     pendingLinks: (await q<{ c: number }>("select count(*)::int c from broker_links where broker_id=$1 and status='pending'", [uid]))[0].c,
     upcoming: await q<{ id: string; guest_name: string; check_in: string; check_out: string; unit_name: string; property_name: string }>(
-      `select b.id, b.guest_name, b.check_in, b.check_out, u.name unit_name, p.name property_name
+      `select b.id, b.guest_name, b.check_in, b.check_out, booking_label(b.unit_id, b.extra_unit_ids) unit_name, p.name property_name
        from bookings b join units u on u.id=b.unit_id join properties p on p.id=u.property_id
        where b.broker_id=$1 and b.status='confirmed' and b.check_in >= current_date and b.check_in <= current_date + 14 order by b.check_in`, [uid]),
   }));

@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import { withUser } from "@/lib/db";
 import { parseMonth } from "@/lib/calendar";
+import { calendarColumns, UNIT_COLS, UnitRow } from "@/lib/units";
 import { CalBlock, CalendarGrid, CalendarNav, Legend } from "@/components/CalendarGrid";
 
 type Row = { unit_id: string; check_in: string; check_out: string; status: string; guest_name: string; guest_phone: string | null; broker_name: string | null };
@@ -16,10 +17,10 @@ export default async function OwnerCalendar({ params, searchParams }: { params: 
   const data = await withUser(uid, async (q) => {
     const [p] = await q<{ name: string }>("select name from properties where id=$1 and owner_id=$2", [id, uid]);
     if (!p) return null;
-    const units = await q<{ id: string; name: string }>("select id,name from units where property_id=$1 and active order by created_at", [id]);
+    const units = calendarColumns(await q<UnitRow>(`select ${UNIT_COLS} from units where property_id=$1 order by created_at`, [id]));
     const rows = await q<Row>(
-      `select b.unit_id, b.check_in, b.check_out, b.status, b.guest_name, b.guest_phone, pr.full_name broker_name
-       from bookings b join units u on u.id=b.unit_id left join profiles pr on pr.id=b.broker_id
+      `select s.unit_id, b.check_in, b.check_out, b.status, b.guest_name, b.guest_phone, pr.full_name broker_name
+       from bookings b join booking_slots s on s.booking_id=b.id join units u on u.id=s.unit_id left join profiles pr on pr.id=b.broker_id
        where u.property_id=$1 and b.status in ('holding','deposit_reported','confirmed')
          and b.check_in < $3 and b.check_out > $2`, [id, m.start, m.endExclusive]);
     return { p, units, rows };

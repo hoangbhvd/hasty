@@ -86,6 +86,6 @@ export function BookingList({ rows, role, back }: { rows: BookingRow[]; role: "o
 
 export const BOOKING_SQL = `
   select b.id, b.guest_name, b.guest_phone, b.guests, b.check_in, b.check_out, b.net_total, b.sell_total,
-         b.deposit_amount, b.status, b.hold_expires_at, b.note, u.name unit_name, p.name property_name, pr.full_name broker_name
+         b.deposit_amount, b.status, b.hold_expires_at, b.note, booking_label(b.unit_id, b.extra_unit_ids) unit_name, p.name property_name, pr.full_name broker_name
   from bookings b join units u on u.id=b.unit_id join properties p on p.id=u.property_id
   left join profiles pr on pr.id=b.broker_id`;

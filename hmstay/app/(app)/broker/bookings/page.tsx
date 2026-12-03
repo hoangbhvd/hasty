@@ -27,11 +27,12 @@ export default async function BrokerBookings({ searchParams }: { searchParams: P
   const { myProps, month } = await withUser(uid, async (q) => {
     const myProps = await q<GridProp>("select id, name from broker_properties order by name");
     const month = await q<MonthRow>(
-      `select p.id prop_id, p.name prop_name, true own, b.check_in, b.check_out, b.guest_name, b.guest_phone, b.rooms, b.total, b.deposit, 'own' tone
+      `select p.id prop_id, p.name prop_name, true own, b.check_in, b.check_out, b.guest_name, b.guest_phone,
+              nullif(concat_ws(', ', nullif(array_to_string(array(select case when position(' – ' in u) > 0 then u else 'Nguyên ' || u end from unnest(b.units) u), ', '), ''), b.rooms), '') rooms, b.total, b.deposit, 'own' tone
          from broker_bookings b join broker_properties p on p.id=b.property_id
         where b.status='active' and b.check_in < $2 and b.check_out > $1
        union all
-       select p.id, p.name, false, b.check_in, b.check_out, b.guest_name, b.guest_phone, u.name, b.sell_total, b.deposit_amount,
+       select p.id, p.name, false, b.check_in, b.check_out, b.guest_name, b.guest_phone, booking_label(b.unit_id, b.extra_unit_ids), b.sell_total, b.deposit_amount,
               case b.status when 'confirmed' then 'confirmed' when 'deposit_reported' then 'deposit' else 'holding' end
          from bookings b join units u on u.id=b.unit_id join properties p on p.id=u.property_id
         where b.broker_id=$3 and b.status in ('holding','deposit_reported','confirmed') and b.check_in < $2 and b.check_out > $1

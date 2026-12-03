@@ -17,7 +17,7 @@ export default async function PricingPage({ params, searchParams }: { params: Pr
     const [p] = await q("select 1 from properties where id=$1 and owner_id=$2", [id, uid]);
     if (!p) return null;
     return {
-      units: await q<Unit>("select id,name,min_nights from units where property_id=$1 and active order by created_at", [id]),
+      units: await q<Unit>("select id,unit_label(id) name,min_nights from units where property_id=$1 and active order by coalesce(parent_id,id), parent_id nulls first, created_at", [id]),
       rates: await q<Rate>(
         `select r.id, r.unit_id, r.broker_id, pr.full_name broker_name, r.weekday_price, r.weekend_price, r.min_sell_price
          from net_rates r join units u on u.id=r.unit_id left join profiles pr on pr.id=r.broker_id
@@ -41,7 +41,7 @@ export default async function PricingPage({ params, searchParams }: { params: Pr
       <section>
         <h2 className="mb-1 text-lg font-semibold">Giá net mặc định</h2>
         <p className="mb-3 text-sm text-slate-600">Giá chủ nhận. Broker tự cộng lãi để bán cho khách. Đêm thứ 6 và thứ 7 tính giá cuối tuần. Có thể đặt giá riêng cho từng broker và giá sàn (broker không được bán thấp hơn).</p>
-        {units.length === 0 && <p className="text-sm text-amber-700">Chưa có phòng đang bán. Thêm phòng ở tab “Phòng”.</p>}
+        {units.length === 0 && <p className="text-sm text-amber-700">Chưa có phòng đang bán. Thêm phòng ở tab “Căn & phòng”.</p>}
         <div className="space-y-4">
           {units.map((u) => {
             const ur = rates.filter((r) => r.unit_id === u.id);

@@ -8,10 +8,11 @@ import path from "node:path";
 import { randomUUID } from "node:crypto";
 import sharp from "sharp";
 import { z } from "zod";
-import { withUser } from "./db";
+import { type Q, withUser } from "./db";
 import { flushNotificationEmails } from "./notify";
 import { endSession, loginUser, registerUser, requestPasswordReset, sendEmailVerification, verifyEmail, requireUser, resetPassword, startSession } from "./auth";
-import { nightsBetween, priceStayWithSeasons, validDate } from "./format";
+import { dmy, nightsBetween, priceStayWithSeasons, validDate } from "./format";
+import { cleanName, clashes, keyLabel, MyHouse, roomKey, SEP } from "./houses";
 import { AMENITIES } from "./property";
 import { importHtml, STARTER_CSS, STARTER_HTML } from "./confirmation";
 
@@ -19,7 +20,7 @@ const UPLOAD_DIR = path.resolve(process.env.UPLOAD_DIR ?? "./uploads");
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function friendly(e: any): string {
-  if (e?.code === "23P01") return "Phòng đã có người giữ trong khoảng ngày này.";
+  if (e?.code === "23P01") return "Trùng lịch: căn/phòng đã có người giữ trong khoảng ngày này (nguyên căn và phòng lẻ trong căn không đặt trùng ngày được).";
   if (e?.code === "23505") return "Dữ liệu đã tồn tại.";
   if (e?.code === "42501") return "Bạn không có quyền thực hiện thao tác này.";
   if (e?.name === "ZodError") return "Dữ liệu nhập chưa hợp lệ.";
@@ -107,18 +108,12 @@ export async function createPropertyAction(f: FormData) {
   await run("/owner", async () => {
     const name = str(f, "name");
     if (!name) throw new Error("Nhập tên cơ sở.");
-    const mode = str(f, "rental_mode") === "whole" ? "whole" : "room";
     const type = str(f, "type") === "hotel" ? "hotel" : "homestay";
-    id = await withUser(uid, async (q) => {
-      const [p] = await q<{ id: string }>(
-        "insert into properties(owner_id,name,type,rental_mode,address,description) values ($1,$2,$3,$4,$5,$6) returning id",
-        [uid, name, type, mode, str(f, "address") || null, str(f, "description") || null]);
-      // Nguyên căn: tạo sẵn 1 unit đại diện
-      if (mode === "whole") await q("insert into units(property_id,name,capacity) values ($1,$2,$3)", [p.id, "Nguyên căn", num(f, "capacity") || 2]);
-      return p.id;
-    });
+    id = await withUser(uid, async (q) => (await q<{ id: string }>(
+      "insert into properties(owner_id,name,type,address,description) values ($1,$2,$3,$4,$5) returning id",
+      [uid, name, type, str(f, "address") || null, str(f, "description") || null]))[0].id);
   });
-  redirect(`/owner/${id}`);
+  redirect(`/owner/${id}/rooms`);
 }
 
 export async function updatePropertyAction(f: FormData) {
@@ -147,8 +142,10 @@ export async function addUnitAction(f: FormData) {
   await run(`/owner/${pid}/rooms`, async () => {
     const name = str(f, "name");
     if (!name) throw new Error("Nhập tên phòng/căn.");
-    await withUser(uid, (q) => q("insert into units(property_id,name,capacity,description,min_nights) values ($1,$2,$3,$4,$5)",
-      [pid, name, num(f, "capacity") || 2, str(f, "description") || null, Math.min(60, num(f, "min_nights") || 1)]));
+    const parent = str(f, "parent_id") || null;
+    // Phòng mới mặc định cho thuê lẻ; căn mới theo ô "Cho thuê nguyên căn"
+    await withUser(uid, (q) => q("insert into units(property_id,parent_id,name,capacity,description,min_nights,active) values ($1,$2,$3,$4,$5,$6,$7)",
+      [pid, parent, name, num(f, "capacity") || 2, str(f, "description") || null, Math.min(60, num(f, "min_nights") || 1), parent ? true : f.get("whole") === "on"]));
   });
 }
 
@@ -231,15 +228,29 @@ export async function setLinkStatusAction(f: FormData) {
   });
 }
 
+/** Đọc các căn/phòng được chọn, kiểm tra cùng cơ sở và không chọn trùng căn với phòng của nó. */
+async function pickUnits(q: Q, pid: string, f: FormData) {
+  const ids = [...new Set(f.getAll("unit_ids").map(String))].filter((x) => /^[0-9a-f-]{36}$/.test(x));
+  if (!ids.length) throw new Error("Chọn ít nhất một căn hoặc phòng.");
+  const rows = await q<{ id: string; parent_id: string | null; min_nights: number; label: string }>(
+    "select id, parent_id, min_nights, unit_label(id) label from units where property_id=$1 and id = any($2::uuid[])", [pid, ids]);
+  if (rows.length !== ids.length) throw new Error("Căn/phòng không hợp lệ.");
+  const clash = rows.find((r) => r.parent_id && ids.includes(r.parent_id));
+  if (clash) throw new Error(`Đã chọn nguyên căn thì không chọn thêm phòng của căn đó (${clash.label}).`);
+  return ids.map((id) => rows.find((r) => r.id === id)!);
+}
+
 export async function blockDatesAction(f: FormData) {
   const uid = await requireUser();
   const pid = str(f, "property_id");
   await run(`/owner/${pid}`, async () => {
     const a = str(f, "check_in"), b = str(f, "check_out");
     if (!validDate(a) || !validDate(b) || nightsBetween(a, b) < 1) throw new Error("Ngày không hợp lệ.");
-    await withUser(uid, (q) => q(
-      "insert into bookings(unit_id,broker_id,guest_name,check_in,check_out,status,note) values ($1,null,$2,$3,$4,'confirmed',$5)",
-      [str(f, "unit_id"), str(f, "guest_name") || "Chủ khoá lịch", a, b, str(f, "note") || null]));
+    await withUser(uid, async (q) => {
+      const [first, ...rest] = (await pickUnits(q, pid, f)).map((u) => u.id);
+      await q("insert into bookings(unit_id,extra_unit_ids,broker_id,guest_name,check_in,check_out,status,note) values ($1,$2,null,$3,$4,$5,'confirmed',$6)",
+        [first, rest, str(f, "guest_name") || "Chủ khoá lịch", a, b, str(f, "note") || null]);
+    });
   });
 }
 
@@ -314,27 +325,30 @@ export async function createQuoteAction(f: FormData) {
     if (!validDate(a) || !validDate(b) || nightsBetween(a, b) < 1) throw new Error("Ngày không hợp lệ.");
     const guest = str(f, "guest_name");
     if (!guest) throw new Error("Nhập tên khách.");
-    const unit = str(f, "unit_id");
     await withUser(uid, async (q) => {
-      // Ưu tiên giá riêng của broker, không có thì giá mặc định
-      const [unitRow] = await q<{ min_nights: number }>("select min_nights from units where id=$1", [unit]);
-      const [rate] = await q<{ weekday_price: number; weekend_price: number; min_sell_price: number | null }>(
-        `select weekday_price, weekend_price, min_sell_price from net_rates
-          where unit_id=$1 and (broker_id=$2 or broker_id is null)
-          order by broker_id nulls last limit 1`, [unit, uid]);
-      if (!rate) throw new Error("Chủ chưa đặt giá net cho phòng này.");
-      const seasons = await q<{ start_date: string; end_date: string; weekday_price: number; weekend_price: number }>(
-        "select start_date, end_date, weekday_price, weekend_price from rate_seasons where unit_id=$1 order by created_at", [unit]);
+      const units = await pickUnits(q, pid, f);
       const nights = nightsBetween(a, b);
-      if (unitRow && nights < unitRow.min_nights) throw new Error(`Phòng này yêu cầu tối thiểu ${unitRow.min_nights} đêm.`);
-      const net = priceStayWithSeasons(a, b, rate, seasons);
+      let net = 0, floor = 0;
+      for (const u of units) {
+        if (nights < u.min_nights) throw new Error(`${u.label} yêu cầu tối thiểu ${u.min_nights} đêm.`);
+        // Ưu tiên giá riêng của broker, không có thì giá mặc định
+        const [rate] = await q<{ weekday_price: number; weekend_price: number; min_sell_price: number | null }>(
+          `select weekday_price, weekend_price, min_sell_price from net_rates
+            where unit_id=$1 and (broker_id=$2 or broker_id is null)
+            order by broker_id nulls last limit 1`, [u.id, uid]);
+        if (!rate) throw new Error(`Chủ chưa đặt giá net cho ${u.label}.`);
+        const seasons = await q<{ start_date: string; end_date: string; weekday_price: number; weekend_price: number }>(
+          "select start_date, end_date, weekday_price, weekend_price from rate_seasons where unit_id=$1 order by created_at", [u.id]);
+        net += priceStayWithSeasons(a, b, rate, seasons);
+        floor += (rate.min_sell_price ?? 0) * nights;
+      }
       const sell = num(f, "sell_total");
-      if (rate.min_sell_price && sell < rate.min_sell_price * nights)
-        throw new Error("Giá bán thấp hơn giá sàn chủ yêu cầu.");
+      if (sell < floor) throw new Error("Giá bán thấp hơn giá sàn chủ yêu cầu.");
+      const [first, ...rest] = units.map((u) => u.id);
       await q(
-        `insert into bookings(unit_id,broker_id,guest_name,guest_phone,guests,check_in,check_out,net_total,sell_total,deposit_amount,note)
-         values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
-        [unit, uid, guest, str(f, "guest_phone") || null, num(f, "guests") || null, a, b, net, sell, num(f, "deposit"), str(f, "note") || null]);
+        `insert into bookings(unit_id,extra_unit_ids,broker_id,guest_name,guest_phone,guests,check_in,check_out,net_total,sell_total,deposit_amount,note)
+         values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
+        [first, rest, uid, guest, str(f, "guest_phone") || null, num(f, "guests") || null, a, b, net, sell, num(f, "deposit"), str(f, "note") || null]);
     });
   });
   redirect("/broker/bookings");
@@ -377,10 +391,13 @@ export async function createDirectBookingAction(f: FormData) {
     const price = num(f, "price"), deposit = num(f, "deposit");
     if (deposit > price) throw new Error("Tiền cọc lớn hơn tổng tiền.");
     // Chủ tự quyết: vào thẳng "Đã chốt" và giữ phòng; trùng lịch bị exclusion constraint chặn.
-    id = await withUser(uid, async (q) => (await q<{ id: string }>(
-      `insert into bookings(unit_id,broker_id,guest_name,guest_phone,guests,check_in,check_out,net_total,sell_total,deposit_amount,status,note)
-       values ($1,null,$2,$3,$4,$5,$6,$7,$7,$8,'confirmed',$9) returning id`,
-      [str(f, "unit_id"), guest, str(f, "guest_phone") || null, num(f, "guests") || null, a, b, price, deposit, str(f, "note") || null]))[0].id);
+    id = await withUser(uid, async (q) => {
+      const [first, ...rest] = (await pickUnits(q, pid, f)).map((u) => u.id);
+      return (await q<{ id: string }>(
+        `insert into bookings(unit_id,extra_unit_ids,broker_id,guest_name,guest_phone,guests,check_in,check_out,net_total,sell_total,deposit_amount,status,note)
+         values ($1,$2,null,$3,$4,$5,$6,$7,$8,$8,$9,'confirmed',$10) returning id`,
+        [first, rest, guest, str(f, "guest_phone") || null, num(f, "guests") || null, a, b, price, deposit, str(f, "note") || null]))[0].id;
+    });
   });
   redirect(`/confirmation/${id}`);
 }
@@ -442,9 +459,6 @@ export async function deleteTemplateAction(f: FormData) {
 }
 
 // ───────── Broker: cơ sở tự quản lý ─────────
-const lines = (f: FormData, k: string) =>
-  [...new Set(String(f.get(k) ?? "").split(/\r?\n|,/).map((s) => s.trim()).filter(Boolean))].slice(0, 100);
-
 export async function createMyPropertyAction(f: FormData) {
   const uid = await requireUser();
   let id = "";
@@ -452,8 +466,8 @@ export async function createMyPropertyAction(f: FormData) {
     const name = str(f, "name");
     if (!name) throw new Error("Nhập tên cơ sở.");
     id = await withUser(uid, async (q) => (await q<{ id: string }>(
-      "insert into broker_properties(broker_id,name,address,rooms) values ($1,$2,$3,$4) returning id",
-      [uid, name, str(f, "address") || null, lines(f, "rooms")]))[0].id);
+      "insert into broker_properties(broker_id,name,address) values ($1,$2,$3) returning id",
+      [uid, name, str(f, "address") || null]))[0].id);
   });
   redirect(`/broker/mine/${id}`);
 }
@@ -464,8 +478,8 @@ export async function updateMyPropertyAction(f: FormData) {
   await run(`/broker/mine/${pid}`, async () => {
     const name = str(f, "name");
     if (!name) throw new Error("Nhập tên cơ sở.");
-    await withUser(uid, (q) => q("update broker_properties set name=$2, address=$3, rooms=$4 where id=$1",
-      [pid, name, str(f, "address") || null, lines(f, "rooms")]));
+    await withUser(uid, (q) => q("update broker_properties set name=$2, address=$3 where id=$1",
+      [pid, name, str(f, "address") || null]));
   });
 }
 
@@ -494,15 +508,20 @@ export async function saveMyBookingAction(f: FormData) {
     const net = num(f, "net_total");
     if (net > total) throw new Error("Giá vốn lớn hơn tổng tiền (lãi âm). Kiểm tra lại.");
     if (deposit > total) throw new Error("Tiền cọc lớn hơn tổng tiền.");
+    const units = [...new Set(f.getAll("units").map(String))];
+    if (units.some((x) => units.some((y) => x !== y && clashes(x, y)))) throw new Error("Đã chọn nguyên căn thì không chọn thêm phòng của căn đó.");
     const args = [pid, str(f, "rooms") || null, ci, co, guest, str(f, "guest_phone") || null, nightly, total, deposit, str(f, "note") || null, net];
     await withUser(uid, async (q) => {
+      await assertFree(q, pid, units, ci, co, id);
+      let bid = id;
       if (id) {
         await q(`update broker_bookings set rooms=$2, check_in=$3, check_out=$4, guest_name=$5, guest_phone=$6,
                    nightly_price=$7, total=$8, deposit=$9, note=$10, net_total=$11 where id=$1 and property_id=$12`, [id, ...args.slice(1), pid]);
       } else {
-        await q(`insert into broker_bookings(broker_id,property_id,rooms,check_in,check_out,guest_name,guest_phone,nightly_price,total,deposit,note,net_total)
-                 values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`, [uid, ...args]);
+        bid = (await q<{ id: string }>(`insert into broker_bookings(broker_id,property_id,rooms,check_in,check_out,guest_name,guest_phone,nightly_price,total,deposit,note,net_total)
+                 values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) returning id`, [uid, ...args]))[0].id;
       }
+      await q("update broker_bookings set units=$2 where id=$1", [bid, units]);
     });
   });
 }
@@ -513,6 +532,60 @@ export async function setMyBookingStatusAction(f: FormData) {
   await run(`/broker/mine/${pid}`, async () => {
     const st = str(f, "status");
     if (st === "delete") await withUser(uid, (q) => q("delete from broker_bookings where id=$1", [str(f, "id")]));
-    else await withUser(uid, (q) => q("update broker_bookings set status=$2 where id=$1", [str(f, "id"), st === "cancelled" ? "cancelled" : "active"]));
+    else await withUser(uid, async (q) => {
+      if (st !== "cancelled") {
+        const [b] = await q<{ units: string[]; check_in: string; check_out: string }>("select units, check_in, check_out from broker_bookings where id=$1", [str(f, "id")]);
+        if (b) await assertFree(q, pid, b.units, b.check_in, b.check_out, str(f, "id"));
+      }
+      await q("update broker_bookings set status=$2 where id=$1", [str(f, "id"), st === "cancelled" ? "cancelled" : "active"]);
+    });
+  });
+}
+
+/** Chặn trùng căn/phòng đã chọn. Khoá dòng cơ sở để hai lần lưu cùng lúc không lọt qua. */
+async function assertFree(q: Q, pid: string, units: string[], ci: string, co: string, exceptId: string) {
+  await q("select 1 from broker_properties where id=$1 for update", [pid]);
+  const rows = await q<{ guest_name: string; units: string[]; check_in: string; check_out: string }>(
+    `select guest_name, units, check_in, check_out from broker_bookings
+      where property_id=$1 and status='active' and check_in < $3 and check_out > $2 and ($4 = '' or id::text <> $4)`, [pid, ci, co, exceptId]);
+  for (const r of rows) {
+    const hit = units.find((u) => r.units.some((v) => clashes(u, v)));
+    if (hit) throw new Error(`Trùng lịch: ${keyLabel(hit)} đã có khách ${r.guest_name} (${dmy(r.check_in)} → ${dmy(r.check_out)}).`);
+  }
+}
+
+/** Thêm/sửa/xoá căn và phòng của cơ sở tự quản. */
+export async function editMyHousesAction(f: FormData) {
+  const uid = await requireUser();
+  const pid = str(f, "property_id");
+  await run(`/broker/mine/${pid}`, async () => {
+    const op = str(f, "op"), house = str(f, "house"), room = str(f, "room"), name = cleanName(str(f, "name"));
+    await withUser(uid, async (q) => {
+      const [p] = await q<{ houses: MyHouse[] }>("select houses from broker_properties where id=$1 for update", [pid]);
+      if (!p) throw new Error("Không tìm thấy cơ sở.");
+      let houses = p.houses;
+      const h = houses.find((x) => x.name === house);
+      if (["add_house", "rename_house", "add_room"].includes(op) && !name) throw new Error("Nhập tên.");
+      if (["add_house", "rename_house"].includes(op) && name !== house && houses.some((x) => x.name === name)) throw new Error("Đã có căn tên này.");
+      if (op === "del_house" || op === "del_room") {
+        const key = op === "del_house" ? house : roomKey(house, room);
+        const used = await q<{ units: string[] }>("select units from broker_bookings where property_id=$1 and status='active' and check_out > current_date", [pid]);
+        if (used.some((b) => b.units.some((u) => u === key || (op === "del_house" && u.startsWith(key + SEP)))))
+          throw new Error("Đang có booking sắp tới dùng căn/phòng này nên chưa xoá được.");
+      }
+      if (op === "add_house") houses = [...houses, { name, rooms: [] }];
+      else if (!h) throw new Error("Không tìm thấy căn.");
+      else if (op === "add_room") { if (h.rooms.includes(name)) throw new Error("Căn đã có phòng tên này."); h.rooms.push(name); }
+      else if (op === "del_room") h.rooms = h.rooms.filter((r) => r !== room);
+      else if (op === "del_house") houses = houses.filter((x) => x !== h);
+      else if (op === "rename_house" && name !== house) {
+        h.name = name;
+        // đổi tên căn thì đổi luôn trong các booking để việc chặn trùng vẫn đúng
+        await q(`update broker_bookings set units = array(
+                   select case when u = $2 then $3 when starts_with(u, $2 || $4) then $3 || substr(u, length($2) + 1) else u end
+                   from unnest(units) with ordinality t(u, n) order by n) where property_id=$1`, [pid, house, name, SEP]);
+      }
+      await q("update broker_properties set houses=$2 where id=$1", [pid, JSON.stringify(houses)]);
+    });
   });
 }

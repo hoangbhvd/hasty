@@ -7,6 +7,8 @@ import { vnd } from "@/lib/format";
 import { ownerMonthStats, ownerStays } from "@/lib/stats";
 import { BOOKING_SQL, BookingList, BookingRow } from "@/components/BookingList";
 import { CalendarNav } from "@/components/CalendarGrid";
+import { UnitPicker } from "@/components/UnitPicker";
+import { toHouses, UNIT_COLS, UnitRow } from "@/lib/units";
 import { ErrorBanner } from "@/components/ErrorBanner";
 import { delta, pct, Stat } from "@/components/Stat";
 
@@ -19,9 +21,10 @@ export default async function OwnerProperty({ params, searchParams }: { params: 
   const prevM = parseMonth(m.prev);
 
   const data = await withUser(uid, async (q) => {
-    const units = await q<{ id: string; name: string }>("select id,name from units where property_id=$1 and active order by created_at", [id]);
+    const houses = toHouses(await q<UnitRow>(`select ${UNIT_COLS} from units where property_id=$1 order by created_at`, [id]));
+    const units = houses.filter((h) => h.active || h.rooms.some((r) => r.active));
     return {
-      units,
+      units, houses,
       cur: await ownerMonthStats(q, uid, id, m.start, m.endExclusive),
       prev: await ownerMonthStats(q, uid, id, prevM.start, prevM.endExclusive),
       stays: await ownerStays(q, uid, id),
@@ -29,7 +32,7 @@ export default async function OwnerProperty({ params, searchParams }: { params: 
       bookings: await q<BookingRow>(`${BOOKING_SQL} where p.id=$1 and b.status='confirmed' and b.check_out >= current_date order by b.check_in`, [id]),
     };
   });
-  const { units, cur, prev, stays, pending, bookings } = data;
+  const { units, houses, cur, prev, stays, pending, bookings } = data;
   const back = `/owner/${id}`;
 
   return (
@@ -57,15 +60,14 @@ export default async function OwnerProperty({ params, searchParams }: { params: 
         <h2 className="mb-1 font-semibold">Tạo booking cho khách của tôi</h2>
         <p className="mb-3 text-xs text-slate-500">Booking vào thẳng trạng thái Đã chốt và giữ phòng cho các đêm đã chọn. Sau khi tạo, bạn được chuyển sang trang xác nhận để lưu PDF.</p>
         {units.length === 0 ? (
-          <p className="text-sm text-amber-700">Cơ sở chưa có phòng đang bán. Thêm phòng ở tab “Phòng” trước.</p>
+          <p className="text-sm text-amber-700">Cơ sở chưa có căn/phòng đang cho thuê. Thêm ở tab “Căn & phòng” trước.</p>
         ) : (
           <form action={createDirectBookingAction} className="grid items-end gap-2 sm:grid-cols-6">
             <input type="hidden" name="property_id" value={id} />
-            <div className="sm:col-span-3"><label className="label">Phòng</label>
-              <select className="input" name="unit_id" required>{units.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</select></div>
-            <div><label className="label">Nhận phòng</label><input className="input" type="date" name="check_in" required /></div>
-            <div><label className="label">Trả phòng</label><input className="input" type="date" name="check_out" required /></div>
-            <div><label className="label">Số khách</label><input className="input" name="guests" type="number" min={1} /></div>
+            <div className="sm:col-span-6"><UnitPicker houses={houses} /></div>
+            <div className="sm:col-span-2"><label className="label">Nhận phòng</label><input className="input" type="date" name="check_in" required /></div>
+            <div className="sm:col-span-2"><label className="label">Trả phòng</label><input className="input" type="date" name="check_out" required /></div>
+            <div className="sm:col-span-2"><label className="label">Số khách</label><input className="input" name="guests" type="number" min={1} /></div>
             <div className="sm:col-span-3"><label className="label">Tên khách</label><input className="input" name="guest_name" required /></div>
             <div className="sm:col-span-3"><label className="label">SĐT khách</label><input className="input" name="guest_phone" /></div>
             <div className="sm:col-span-3"><label className="label">Tổng tiền (VND)</label><input className="input" name="price" inputMode="numeric" required /></div>
@@ -79,8 +81,7 @@ export default async function OwnerProperty({ params, searchParams }: { params: 
             <summary className="cursor-pointer text-sm text-slate-600">Khoá lịch (bảo trì / khách ngoài hệ thống)</summary>
             <form action={blockDatesAction} className="mt-2 grid items-end gap-2 sm:grid-cols-6">
               <input type="hidden" name="property_id" value={id} />
-              <div className="sm:col-span-2"><label className="label">Phòng</label>
-                <select className="input" name="unit_id">{units.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</select></div>
+              <div className="sm:col-span-6"><UnitPicker houses={houses} /></div>
               <div><label className="label">Nhận phòng</label><input className="input" type="date" name="check_in" required /></div>
               <div><label className="label">Trả phòng</label><input className="input" type="date" name="check_out" required /></div>
               <div><label className="label">Lý do</label><input className="input" name="guest_name" placeholder="Bảo trì..." /></div>

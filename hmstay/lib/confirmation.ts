@@ -71,7 +71,7 @@ export async function loadConfirmationVars(uid: string, bookingId: string): Prom
       owner_name: string; owner_phone: string | null; broker_name: string | null; broker_phone: string | null;
     }>(
       `select b.id, b.guest_name, b.guest_phone, b.guests, b.check_in, b.check_out, b.sell_total, b.deposit_amount, b.note, b.status, b.broker_id,
-              u.name unit_name, p.name property_name, p.address, p.owner_id,
+              booking_label(b.unit_id, b.extra_unit_ids) unit_name, p.name property_name, p.address, p.owner_id,
               op.full_name owner_name, op.phone owner_phone, bp.full_name broker_name, bp.phone broker_phone
        from bookings b join units u on u.id=b.unit_id join properties p on p.id=u.property_id
        join profiles op on op.id=p.owner_id left join profiles bp on bp.id=b.broker_id

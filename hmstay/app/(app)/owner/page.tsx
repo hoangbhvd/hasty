@@ -4,13 +4,13 @@ import { withUser } from "@/lib/db";
 import { createPropertyAction } from "@/lib/actions";
 import { parseMonth } from "@/lib/calendar";
 import { dmy, vnd } from "@/lib/format";
-import { MODE_LABEL, TYPE_LABEL } from "@/lib/property";
+import { TYPE_LABEL } from "@/lib/property";
 import { ownerMonthStats, ownerStays, StayRow } from "@/lib/stats";
 import { CalendarNav } from "@/components/CalendarGrid";
 import { ErrorBanner } from "@/components/ErrorBanner";
 import { delta, pct, Stat } from "@/components/Stat";
 
-type Prop = { id: string; name: string; type: string; rental_mode: string; area: string | null; image: string | null; units: number; brokers: number; pending: number };
+type Prop = { id: string; name: string; type: string; houses: number; area: string | null; image: string | null; units: number; brokers: number; pending: number };
 
 function StayList({ rows, empty, showDate }: { rows: StayRow[]; empty: string; showDate?: boolean }) {
   if (!rows.length) return <p className="text-sm text-slate-500">{empty}</p>;
@@ -34,9 +34,10 @@ export default async function OwnerHome({ searchParams }: { searchParams: Promis
 
   const d = await withUser(uid, async (q) => {
     const props = await q<Prop>(
-      `select p.id, p.name, p.type, p.rental_mode, p.area,
+      `select p.id, p.name, p.type, p.area,
+              (select count(*)::int from units u where u.property_id=p.id and u.parent_id is null) houses,
               (select storage_key from property_images i where i.property_id=p.id order by sort_order, created_at limit 1) image,
-              (select count(*)::int from units u where u.property_id=p.id and u.active) units,
+              (select count(*)::int from units u where u.property_id=p.id and u.parent_id is not null) units,
               (select count(*)::int from broker_links l where l.property_id=p.id and l.status='active') brokers,
               (select count(*)::int from bookings b join units u on u.id=b.unit_id where u.property_id=p.id and b.status in ('holding','deposit_reported')) pending
        from properties p where p.owner_id=$1 order by p.created_at desc`, [uid]);
@@ -49,7 +50,7 @@ export default async function OwnerHome({ searchParams }: { searchParams: Promis
     const stays = await ownerStays(q, uid, null);
     // Booking đang chờ chủ xử lý, gấp nhất lên đầu
     const todo = await q<{ id: string; guest_name: string; status: string; check_in: string; check_out: string; unit_name: string; property_name: string; broker_name: string | null; hold_expires_at: string | null }>(
-      `select b.id, b.guest_name, b.status, b.check_in, b.check_out, u.name unit_name, p.name property_name, pr.full_name broker_name, b.hold_expires_at
+      `select b.id, b.guest_name, b.status, b.check_in, b.check_out, booking_label(b.unit_id, b.extra_unit_ids) unit_name, p.name property_name, pr.full_name broker_name, b.hold_expires_at
        from bookings b join units u on u.id=b.unit_id join properties p on p.id=u.property_id left join profiles pr on pr.id=b.broker_id
        where p.owner_id=$1 and b.status in ('holding','deposit_reported') order by b.hold_expires_at nulls first, b.check_in limit 8`, [uid]);
     return { props, pendingLinks, all, prev, per, stays, todo };
@@ -116,8 +117,8 @@ export default async function OwnerHome({ searchParams }: { searchParams: Promis
                       : <div className="grid h-24 w-28 shrink-0 place-items-center rounded bg-slate-100 text-xs text-slate-400">Chưa có ảnh</div>}
                     <div className="min-w-0 flex-1">
                       <p className="truncate font-semibold">{p.name}</p>
-                      <p className="truncate text-xs text-slate-500">{TYPE_LABEL[p.type]} · {MODE_LABEL[p.rental_mode]}{p.area ? ` · ${p.area}` : ""}</p>
-                      <p className="mt-1 text-sm text-slate-700">{p.units} phòng · {p.brokers} broker</p>
+                      <p className="truncate text-xs text-slate-500">{TYPE_LABEL[p.type]}{p.area ? ` · ${p.area}` : ""}</p>
+                      <p className="mt-1 text-sm text-slate-700">{p.houses} căn · {p.units} phòng · {p.brokers} broker</p>
                       <p className="text-sm text-slate-700">Lấp đầy {pct(s.occupancy)} · {vnd(s.revenue)}</p>
                       {p.pending > 0 && <p className="mt-1 text-xs font-medium text-amber-700">{p.pending} booking chờ xử lý</p>}
                     </div>
@@ -136,11 +137,8 @@ export default async function OwnerHome({ searchParams }: { searchParams: Promis
           <div><label className="label">Địa chỉ</label><input className="input" name="address" /></div>
           <div><label className="label">Loại</label>
             <select className="input" name="type"><option value="homestay">Homestay</option><option value="hotel">Khách sạn nhỏ</option></select></div>
-          <div><label className="label">Cách bán</label>
-            <select className="input" name="rental_mode"><option value="room">Theo từng phòng</option><option value="whole">Nguyên căn</option></select></div>
-          <div><label className="label">Sức chứa (nếu nguyên căn)</label><input className="input" name="capacity" type="number" min={1} defaultValue={4} /></div>
           <div className="sm:col-span-2"><label className="label">Mô tả</label><textarea className="input" name="description" rows={2} /></div>
-          <div className="sm:col-span-2"><button className="btn">Tạo cơ sở</button><span className="ml-3 text-xs text-slate-500">Sau khi tạo, bổ sung ảnh, tiện nghi, giá ở các tab của cơ sở.</span></div>
+          <div className="sm:col-span-2"><button className="btn">Tạo cơ sở</button><span className="ml-3 text-xs text-slate-500">Sau khi tạo, thêm căn và phòng, rồi bổ sung giá, ảnh ở các tab của cơ sở.</span></div>
         </form>
       </details>
     </div>
