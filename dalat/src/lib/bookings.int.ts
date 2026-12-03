@@ -3,7 +3,9 @@ import "dotenv/config";
 import { test, after, before } from "node:test";
 import assert from "node:assert/strict";
 import { prisma } from "./db";
-import { BookingError, createBooking, createGroupBooking, transitionBooking, type CreateInput } from "./bookings";
+import { getVoucherData } from "./voucher";
+import { setRentalLabel } from "./voucher-link";
+import { BookingError, createBooking, createGroupBooking, transitionBooking, transitionGroup, type CreateInput } from "./bookings";
 import { expireHold, sendCheckinReminder, sweepExpiredHolds } from "./booking-jobs";
 
 const d = (s: string) => new Date(`${s}T00:00:00Z`);
@@ -161,6 +163,43 @@ test("booking ghép: nguyên căn này + phòng lẻ căn khác; trùng ở bấ
     await prisma.message.deleteMany({ where: { conversation: where } });
     await prisma.conversation.deleteMany({ where });
     await prisma.booking.deleteMany({ where: { propertyId: other.id } });
+    await prisma.property.delete({ where: { id: other.id } });
+  }
+});
+
+test("đơn ghép: phiếu chung cộng tiền + hình thức thuê sửa được; xác nhận/huỷ cả đơn", async () => {
+  const other = await prisma.property.create({
+    data: { sourceType: "HOST_MANAGED", hostId, name: "Căn 3", allowWholeUnit: true, baseWeekdayNet: 500, baseWeekendNet: 500 },
+  });
+  const dates = { checkIn: d("2030-10-07"), checkOut: d("2030-10-09") };
+  try {
+    const made = await createGroupBooking([
+      base({ ...dates, mode: "HOLD", propertyId: other.id, guestTotalPrice: 2000 }),
+      base({ ...dates, mode: "HOLD", bookingType: "ROOMS", roomIds: [roomA], guestTotalPrice: 900 }),
+    ]);
+    const token = made[0].groupVoucherToken!;
+    let v = (await getVoucherData(token))!;
+    assert.equal(v.roomTotal, 2900);
+    assert.equal(v.roomLabel, `Căn 3 + phòng A (${tag})`);
+    assert.equal(v.status, "HOLDING");
+    // phiếu riêng của từng booking không lộ căn khác
+    assert.ok((await getVoucherData(made[0].voucherToken))!.roomTotal < 2900);
+
+    await setRentalLabel(brokerId, made[0].id, "Căn 3 + phòng 201");
+    assert.equal((await getVoucherData(token))!.roomLabel, "Căn 3 + phòng 201");
+    await assert.rejects(setRentalLabel(hostId, made[0].id, "x"));
+
+    assert.equal((await transitionGroup(brokerId, made[0].id, "CONFIRM")).length, 2);
+    assert.equal((await getVoucherData(token))!.status, "CONFIRMED");
+    await assert.rejects(transitionGroup(otherBrokerId, made[0].id, "CANCEL"), BookingError);
+    assert.equal((await transitionGroup(brokerId, made[1].id, "CANCEL")).length, 2);
+    v = (await getVoucherData(token))!;
+    assert.equal(v.status, "CANCELLED");
+  } finally {
+    const where = { booking: { groupId: { not: null }, checkIn: dates.checkIn } };
+    await prisma.message.deleteMany({ where: { conversation: where } });
+    await prisma.conversation.deleteMany({ where });
+    await prisma.booking.deleteMany({ where: { checkIn: dates.checkIn, propertyId: { in: [other.id, propId] } } });
     await prisma.property.delete({ where: { id: other.id } });
   }
 });

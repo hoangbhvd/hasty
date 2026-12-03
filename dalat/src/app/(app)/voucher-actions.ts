@@ -9,7 +9,7 @@ import { detectPdfVars } from "@/lib/pdf-vars";
 import { fetchBasePdf } from "@/lib/voucher-pdfme";
 import { configFromForm } from "@/lib/voucher-form";
 import { bcTemplateKey, keyFromUrl, keyPrefix, publicUrlFor, r2Configured } from "@/lib/r2";
-import { regenerateVoucherToken, setVoucherExpiry, VoucherLinkError } from "@/lib/voucher-link";
+import { regenerateVoucherToken, setRentalLabel, setVoucherExpiry, VoucherLinkError } from "@/lib/voucher-link";
 import type { FormState } from "@/app/(auth)/actions";
 
 const HEX = /^#[0-9a-fA-F]{6}$/;
@@ -68,6 +68,11 @@ async function linkRun(f: () => Promise<unknown>, bookingId: string): Promise<Fo
 export async function regenerateVoucherLinkAction(bookingId: string): Promise<FormState> {
   const user = await requireUser();
   return linkRun(() => regenerateVoucherToken(user.id, bookingId), bookingId);
+}
+
+export async function setRentalLabelAction(bookingId: string, _: FormState, fd: FormData): Promise<FormState> {
+  const user = await requireUser();
+  return linkRun(() => setRentalLabel(user.id, bookingId, String(fd.get("rentalLabel") ?? "")), bookingId);
 }
 
 /** days: 0 = bỏ hạn */

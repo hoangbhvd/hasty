@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireUser } from "@/lib/session";
-import { BookingError, createBooking, createGroupBooking, editBooking, markCleaned, transitionBooking, type Transition } from "@/lib/bookings";
+import { BookingError, createBooking, createGroupBooking, editBooking, markCleaned, transitionBooking, transitionGroup, type Transition } from "@/lib/bookings";
 import { accessOnProperty } from "@/lib/staff";
 import { prisma } from "@/lib/db";
 import { cancelBookingJobs, scheduleCheckinReminder, scheduleHoldExpiry } from "@/lib/queue";
@@ -152,6 +152,31 @@ export async function transitionAction(bookingId: string, action: Transition): P
     const LABEL = { CONFIRM: "đã được xác nhận", CHECK_IN: "khách đã check-in", CHECK_OUT: "khách đã check-out", CANCEL: "đã bị huỷ" } as const;
     await notifyUsers([b.hostId, b.brokerId].filter((x) => x !== user.id), `Booking ${b.bookingCode} ${LABEL[action]}`, `/${b.hostId === user.id ? "broker" : "host"}/bookings/${b.id}`);
     await emitToUsers([b.hostId, b.brokerId], "booking:update", { bookingId: b.id, propertyId: b.propertyId });
+  } catch (e) {
+    if (e instanceof BookingError) return { error: e.message };
+    console.error(e);
+    return { error: "Không thực hiện được, thử lại" };
+  }
+  revalidatePath("/host/calendar");
+  revalidatePath("/broker/bookings");
+  revalidatePath("/broker/availability");
+  return {};
+}
+
+/** Thao tác một lần cho cả đơn ghép. */
+export async function transitionGroupAction(bookingId: string, action: Transition): Promise<{ error?: string }> {
+  const user = await requireUser();
+  if (!z.uuid().safeParse(bookingId).success) return { error: "Booking không hợp lệ" };
+  try {
+    const list = await transitionGroup(user.id, bookingId, action);
+    const LABEL = { CONFIRM: "đã được xác nhận", CHECK_IN: "khách đã check-in", CHECK_OUT: "khách đã check-out", CANCEL: "đã bị huỷ" } as const;
+    for (const b of list) {
+      if (action === "CANCEL") await cancelBookingJobs(b.id);
+      await notifyUsers([b.hostId, b.brokerId].filter((x) => x !== user.id), `Booking ${b.bookingCode} (đơn ghép) ${LABEL[action]}`, `/${b.hostId === user.id ? "broker" : "host"}/bookings/${b.id}`);
+      await emitToUsers([b.hostId, b.brokerId], "booking:update", { bookingId: b.id, propertyId: b.propertyId });
+      revalidatePath(`/host/bookings/${b.id}`);
+      revalidatePath(`/broker/bookings/${b.id}`);
+    }
   } catch (e) {
     if (e instanceof BookingError) return { error: e.message };
     console.error(e);

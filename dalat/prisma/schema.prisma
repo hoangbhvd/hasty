@@ -381,6 +381,11 @@ model Booking {
 
   /// Booking ghép nhiều căn: các booking cùng groupId được tạo chung một lần cho một khách
   groupId        String?       @map("group_id") @db.Uuid
+  /// Token phiếu xác nhận CHUNG của cả đơn ghép (giống nhau ở mọi booking trong đơn; chỉ người tạo đơn được xem)
+  groupVoucherToken String?    @map("group_voucher_token") @db.Uuid
+  /// "Hình thức thuê" sửa tay trên phiếu riêng / phiếu chung (null = tự ghép tên căn + phòng)
+  rentalLabel       String?    @map("rental_label")
+  groupRentalLabel  String?    @map("group_rental_label")
   bookingType    BookingType   @map("booking_type")
   manualRoomInfo String?       @map("manual_room_info")
   checkIn        DateTime      @map("check_in") @db.Date
@@ -424,6 +429,7 @@ model Booking {
   @@index([brokerId])
   @@index([status, holdExpiresAt])
   @@index([groupId])
+  @@index([groupVoucherToken])
   @@map("bookings")
 }
 

@@ -240,6 +240,7 @@ export async function createGroupBooking(inputs: CreateInput[]) {
   // Khoá theo thứ tự id cố định để hai đơn ghép đồng thời không khoá chéo nhau
   const sorted = [...inputs].sort((a, b) => a.propertyId.localeCompare(b.propertyId));
   const groupId = randomUUID();
+  const groupVoucherToken = randomUUID();
   return runTx(async (tx) => {
     for (const i of sorted) await tx.$queryRaw`SELECT id FROM properties WHERE id = ${i.propertyId}::uuid FOR UPDATE`;
     const out = [];
@@ -252,15 +253,15 @@ export async function createGroupBooking(inputs: CreateInput[]) {
         throw new BookingError(`${p?.name ?? "Căn"}: ${e.message}`);
       }
     }
-    return out;
+    await tx.booking.updateMany({ where: { groupId }, data: { groupVoucherToken } });
+    return out.map((b) => ({ ...b, groupVoucherToken }));
   });
 }
 
 // ───────── Chuyển trạng thái ─────────
 export type Transition = "CONFIRM" | "CHECK_IN" | "CHECK_OUT" | "CANCEL";
 
-export async function transitionBooking(actorId: string, bookingId: string, action: Transition) {
-  return prisma.$transaction(async (tx) => {
+async function transitionInTx(tx: Prisma.TransactionClient, actorId: string, bookingId: string, action: Transition) {
     const b = await tx.booking.findUnique({ where: { id: bookingId }, include: { property: true } });
     let allowed = b && (b.hostId === actorId || b.brokerId === actorId || b.property.createdByBrokerId === actorId);
     if (b && !allowed && b.property.sourceType === "HOST_MANAGED" && b.property.hostId) {
@@ -305,7 +306,33 @@ export async function transitionBooking(actorId: string, bookingId: string, acti
     const updated = await tx.booking.update({ where: { id: bookingId }, data });
     await postSystemMessage(tx, bookingId, msg);
     return updated;
-  });
+}
+
+export async function transitionBooking(actorId: string, bookingId: string, action: Transition) {
+  return prisma.$transaction((tx) => transitionInTx(tx, actorId, bookingId, action));
+}
+
+/** Trạng thái nào thì áp dụng được thao tác (dùng cho thao tác cả đơn ghép). */
+export const APPLIES: Record<Transition, string[]> = {
+  CONFIRM: ["HOLDING"], CHECK_IN: ["CONFIRMED"], CHECK_OUT: ["CHECKED_IN"], CANCEL: ["HOLDING", "CONFIRMED"],
+};
+
+/** Xác nhận / huỷ / check-in / check-out cả đơn ghép: mọi booking phù hợp trong đơn mà người dùng là một bên; tất cả hoặc không gì cả. */
+export async function transitionGroup(actorId: string, bookingId: string, action: Transition) {
+  return prisma.$transaction(async (tx) => {
+    const b = await tx.booking.findUnique({ where: { id: bookingId }, select: { groupId: true } });
+    if (!b?.groupId) throw new BookingError("Không tìm thấy đơn ghép");
+    const members = (await tx.booking.findMany({
+      where: { groupId: b.groupId, OR: [{ hostId: actorId }, { brokerId: actorId }] },
+      select: { id: true, propertyId: true, status: true },
+      orderBy: { propertyId: "asc" },
+    })).filter((m) => APPLIES[action].includes(m.status));
+    if (members.length === 0) throw new BookingError("Không có booking nào trong đơn làm được thao tác này");
+    for (const m of members) await tx.$queryRaw`SELECT id FROM properties WHERE id = ${m.propertyId}::uuid FOR UPDATE`;
+    const out = [];
+    for (const m of members) out.push(await transitionInTx(tx, actorId, m.id, action));
+    return out;
+  }, { timeout: 15_000 });
 }
 
 /** "Đã dọn phòng" sau check-out: chủ nhà, Co-host hoặc Quản gia được giao căn. */
@@ -370,6 +397,16 @@ export async function editBooking(actorId: string, bookingId: string, input: Edi
         ...(b.bookingType === "EXTERNAL_MANUAL" ? { manualRoomInfo: input.manualRoomInfo ?? null } : {}),
       },
     });
+    // Đơn ghép: thông tin khách và giờ nhận/trả giống nhau ở mọi căn
+    if (b.groupId) {
+      await tx.booking.updateMany({
+        where: { groupId: b.groupId, id: { not: bookingId }, status: { notIn: ["CANCELLED", "CHECKED_OUT"] }, OR: [{ brokerId: actorId }, { brokerId: null, hostId: actorId }] },
+        data: {
+          guestName: updated.guestName, guestPhone: updated.guestPhone, guestCount: updated.guestCount, childCount: updated.childCount,
+          guestNote: updated.guestNote, checkInTime: updated.checkInTime, checkOutTime: updated.checkOutTime,
+        },
+      });
+    }
     await postSystemMessage(tx, bookingId, `Người tạo đã cập nhật thông tin booking.${priceMsg}`);
     return updated;
   });

@@ -1,4 +1,6 @@
 import { prisma } from "@/lib/db";
+import { defaultRentalLabel } from "@/lib/rental-label";
+import { RentalLabelForm } from "@/components/rental-label-form";
 import { parseVoucherConfig } from "@/lib/voucher-config";
 import { differingNights } from "@/lib/voucher";
 import { isVoucherExpired } from "@/lib/voucher-link";
@@ -6,7 +8,7 @@ import { VoucherLinkPanel } from "@/components/voucher-link-panel";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getBookingForParty, bookingLedger, directionsFor, type PartyRole } from "@/lib/booking-finance";
-import { BookingActions } from "@/components/booking-actions";
+import { BookingActions, GroupActions } from "@/components/booking-actions";
 import { Badge, BOOKING_TONE, type BadgeTone } from "@/components/ui/badge";
 import { STATUS_LABEL } from "@/components/booking-list";
 import { AddonForm, DeleteAddonButton, ExtraFeeForm, TransactionForm, TxDecision } from "@/components/booking-finance-forms";
@@ -51,8 +53,13 @@ export async function BookingDetail({ userId, bookingId, viewer }: { userId: str
       })
     : [];
 
+  const isCreator = (b.brokerId ?? b.hostId ?? userId) === userId;
+  // Người tạo đơn ghép gửi khách MỘT phiếu chung; các bên khác chỉ thấy phiếu của riêng booking mình
+  const groupVoucher = isCreator && siblings.length > 0 && !!b.groupVoucherToken;
+  const members = groupVoucher ? [b, ...siblings].filter((m) => m.status !== "CANCELLED") : [b];
+  const rentalFallback = defaultRentalLabel(members.length ? members : [b]);
   const base = (process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000").replace(/\/$/, "");
-  const voucherUrl = `${base}/voucher/${b.voucherToken}`;
+  const voucherUrl = `${base}/voucher/${groupVoucher ? b.groupVoucherToken : b.voucherToken}`;
   const canExtra = ["CONFIRMED", "CHECKED_IN", "CHECKED_OUT"].includes(b.status) && (viewer === "HOST" || external);
   const hasBoth = !!b.hostId && !!b.brokerId;
   const negotiable = hasBoth && !external && ["HOLDING", "CONFIRMED", "CHECKED_IN"].includes(b.status);
@@ -84,7 +91,8 @@ export async function BookingDetail({ userId, bookingId, viewer }: { userId: str
       {siblings.length > 0 && (
         <section className="space-y-2 rounded border border-black bg-white p-4">
           <h2 className="font-semibold">Đơn ghép: {siblings.length + 1} căn</h2>
-          <p className="text-sm text-muted-foreground">Mỗi căn có trạng thái, thanh toán và phiếu xác nhận riêng — xác nhận hoặc huỷ từng booking.</p>
+          <p className="text-sm text-muted-foreground">Xác nhận, huỷ và phiếu gửi khách làm chung cho cả đơn; thanh toán ghi nhận ở từng booking.</p>
+          <GroupActions id={b.id} statuses={[b, ...siblings].map((m) => m.status)} />
           <ul className="space-y-1 text-sm">
             {siblings.map((s) => (
               <li key={s.id}>
@@ -120,9 +128,10 @@ export async function BookingDetail({ userId, bookingId, viewer }: { userId: str
       </section>
 
       <section className="space-y-2 rounded border border-black bg-white p-4 shadow-brutal-sm md:brutal-card">
-        <h2 className="font-bold">Booking Confirmation gửi khách</h2>
+        <h2 className="font-bold">Booking Confirmation gửi khách{groupVoucher ? " (phiếu chung cả đơn)" : ""}</h2>
         <p className="text-xs text-muted-foreground">Trang công khai, không hiển thị giá Net, hoa hồng hay công nợ.</p>
-        <VoucherLinkPanel bookingId={b.id} url={voucherUrl} expiresAt={b.voucherExpiresAt?.toISOString() ?? null} expired={isVoucherExpired(b.voucherExpiresAt)} guestName={b.guestName} propertyName={b.property.name} code={b.bookingCode} />
+        <VoucherLinkPanel bookingId={b.id} url={voucherUrl} expiresAt={b.voucherExpiresAt?.toISOString() ?? null} expired={isVoucherExpired(b.voucherExpiresAt)} guestName={b.guestName} propertyName={[...new Set((members.length ? members : [b]).map((m) => m.property.name))].join(" + ")} code={b.bookingCode} />
+        {isCreator && <RentalLabelForm bookingId={b.id} value={(groupVoucher ? b.groupRentalLabel : b.rentalLabel) ?? ""} fallback={rentalFallback} />}
       </section>
 
       <section className="space-y-2 rounded border border-black bg-white p-4 shadow-brutal-sm md:brutal-card">

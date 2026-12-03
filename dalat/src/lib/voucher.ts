@@ -1,4 +1,6 @@
 import { prisma } from "@/lib/db";
+import type { Prisma } from "@/generated/prisma/client";
+import { defaultRentalLabel } from "@/lib/rental-label";
 import { parseVoucherConfig, type VoucherConfig } from "@/lib/voucher-config";
 import { vietQrUrl } from "@/lib/vietqr";
 import { nightsBetween } from "@/lib/pricing";
@@ -49,22 +51,52 @@ export function differingNights(nights: number, raw: unknown): { date: string; a
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+const SELECT = {
+  bookingCode: true, status: true, voucherExpiresAt: true, bookingType: true, manualRoomInfo: true,
+  checkIn: true, checkOut: true, checkInTime: true, checkOutTime: true, guestName: true, guestPhone: true, guestCount: true, childCount: true,
+  guestTotalPrice: true, nightlyPrices: true, extraFees: true, rentalLabel: true, groupRentalLabel: true,
+  hostId: true, brokerId: true, // chỉ dùng nội bộ để tìm SĐT/ngân hàng, KHÔNG trả ra ngoài
+  property: { select: { name: true, address: true, googleMapsUrl: true, checkinGuide: true, houseRules: true, caretakerPhone: true, voucherConfig: true } },
+  rooms: { select: { room: { select: { name: true } } } },
+  addons: { select: { serviceName: true, quantity: true, guestPrice: true } }, // KHÔNG select netPrice
+  // Khách trả (vào) và hoàn tiền cho khách (ra); chỉ giao dịch đã xác nhận
+  transactions: { where: { status: "CONFIRMED", OR: [{ payerRole: "GUEST" }, { receiverRole: "GUEST" }] }, select: { amount: true, receiverRole: true } },
+} satisfies Prisma.BookingSelect;
+
+type Row = Prisma.BookingGetPayload<{ select: typeof SELECT }>;
+
+/** Token riêng của một booking, hoặc token phiếu chung của cả đơn ghép. */
 async function loadByToken(token: string) {
   if (!UUID.test(token)) return null;
-  return prisma.booking.findUnique({
-    where: { voucherToken: token },
-    select: {
-      bookingCode: true, status: true, voucherExpiresAt: true, bookingType: true, manualRoomInfo: true,
-      checkIn: true, checkOut: true, checkInTime: true, checkOutTime: true, guestName: true, guestPhone: true, guestCount: true, childCount: true,
-      guestTotalPrice: true, nightlyPrices: true, extraFees: true,
-      hostId: true, brokerId: true, // chỉ dùng nội bộ để tìm SĐT/ngân hàng, KHÔNG trả ra ngoài
-      property: { select: { name: true, address: true, googleMapsUrl: true, checkinGuide: true, houseRules: true, caretakerPhone: true, voucherConfig: true } },
-      rooms: { select: { room: { select: { name: true } } } },
-      addons: { select: { serviceName: true, quantity: true, guestPrice: true } }, // KHÔNG select netPrice
-      // Khách trả (vào) và hoàn tiền cho khách (ra); chỉ giao dịch đã xác nhận
-      transactions: { where: { status: "CONFIRMED", OR: [{ payerRole: "GUEST" }, { receiverRole: "GUEST" }] }, select: { amount: true, receiverRole: true } },
-    },
-  });
+  const one = await prisma.booking.findUnique({ where: { voucherToken: token }, select: SELECT });
+  if (one) return { ...one, propertyName: one.property.name, address: one.property.address, roomLabel: one.rentalLabel?.trim() || defaultRentalLabel([one]) };
+  const group = await prisma.booking.findMany({ where: { groupVoucherToken: token }, select: SELECT, orderBy: { bookingCode: "asc" } });
+  return group.length ? merge(group) : null;
+}
+
+/** Gộp các booking của đơn ghép thành một phiếu: bỏ căn đã huỷ (trừ khi huỷ hết), cộng tiền và dịch vụ. */
+function merge(group: Row[]) {
+  const alive = group.filter((b) => b.status !== "CANCELLED");
+  const list = alive.length ? alive : group;
+  const first = list[0];
+  const has = (s: Row["status"]) => list.some((b) => b.status === s);
+  const status: Row["status"] = !alive.length ? "CANCELLED" : has("HOLDING") ? "HOLDING" : has("CHECKED_IN") ? "CHECKED_IN"
+    : list.every((b) => b.status === "CHECKED_OUT") ? "CHECKED_OUT" : "CONFIRMED";
+  const nightly = list.map((b) => (Array.isArray(b.nightlyPrices) ? (b.nightlyPrices as { date: string; amount: number }[]) : null));
+  const uniq = (xs: (string | null)[]) => [...new Set(xs.filter((x): x is string => !!x))];
+  return {
+    ...first,
+    status,
+    guestTotalPrice: list.reduce((s, b) => s + Number(b.guestTotalPrice), 0),
+    extraFees: list.reduce((s, b) => s + Number(b.extraFees), 0),
+    // chỉ hiện giá từng đêm khi mọi căn đều có
+    nightlyPrices: nightly.every((n) => n) ? nightly[0]!.map((n, i) => ({ date: n.date, amount: nightly.reduce((s, x) => s + (x![i]?.amount ?? 0), 0) })) : null,
+    addons: list.flatMap((b) => b.addons),
+    transactions: list.flatMap((b) => b.transactions),
+    propertyName: uniq(list.map((b) => b.property.name)).join(" + "),
+    address: uniq(list.map((b) => b.property.address)).join("; ") || null,
+    roomLabel: first.groupRentalLabel?.trim() || defaultRentalLabel(list),
+  };
 }
 
 type Loaded = NonNullable<Awaited<ReturnType<typeof loadByToken>>>;
@@ -109,19 +141,18 @@ async function build(b: Loaded): Promise<VoucherData> {
   const base = parseVoucherConfig(b.property.voucherConfig);
   // Giờ nhận/trả riêng của booking (nếu có) thay cho giờ mặc định của căn
   const cfg = { ...base, stay_times: { checkin_time: b.checkInTime ?? base.stay_times.checkin_time, checkout_time: b.checkOutTime ?? base.stay_times.checkout_time } };
-  const roomLabel = b.bookingType === "WHOLE_UNIT" ? "Nguyên căn" : b.rooms.map((r) => r.room.name).join(", ") || b.manualRoomInfo || "Nguyên căn";
 
   return {
     bookingCode: b.bookingCode,
     status: b.status,
-    propertyName: b.property.name,
-    roomLabel,
+    propertyName: b.propertyName,
+    roomLabel: b.roomLabel,
     checkIn: b.checkIn.toISOString().slice(0, 10),
     checkOut: b.checkOut.toISOString().slice(0, 10),
     nights: c.nights,
     guestName: b.guestName,
     guestPhone: b.guestPhone,
-    address: b.property.address,
+    address: b.address,
     guestCount: b.guestCount,
     childCount: b.childCount,
     pricePerNight: Math.round(c.roomTotal / c.nights),
@@ -133,7 +164,7 @@ async function build(b: Loaded): Promise<VoucherData> {
     paid: c.paid,
     remaining: c.remaining,
     // Chưa nhập link Google Maps thì tạo link tìm kiếm từ địa chỉ để phiếu vẫn có QR định vị
-    mapsUrl: b.property.googleMapsUrl || (b.property.address ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(b.property.address)}` : null),
+    mapsUrl: b.property.googleMapsUrl || (b.property.address ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(b.address ?? b.property.address)}` : null),
     checkinGuide: b.property.checkinGuide,
     houseRules: b.property.houseRules,
     caretakerPhone: b.property.caretakerPhone,
