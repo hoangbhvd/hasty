@@ -1,14 +1,15 @@
+import { SaveFileButton } from "@/components/save-file-button";
 import { Download, MapPin, Phone, Printer } from "lucide-react";
 
 /** Nút trên trang công khai. PNG/PDF do server (Gotenberg) dựng nên giống hệt trên mọi thiết bị, kể cả Safari/iPhone. */
-export function VoucherActions({ token, mapsUrl, phone }: { token: string; mapsUrl: string | null; phone: string | null }) {
+export function VoucherActions({ token, code, mapsUrl, phone }: { token: string; code: string; mapsUrl: string | null; phone: string | null }) {
   const btn = "brutal-btn inline-flex h-12 items-center justify-center gap-2 px-3 text-sm font-semibold text-black";
   const tel = phone?.replace(/[^\d+]/g, "");
   return (
     <div className="no-print mx-auto w-full max-w-[430px] space-y-2">
       <div className="grid grid-cols-2 gap-3">
-        <a href={`/api/voucher/${token}/export?format=png`} download className={`${btn} bg-primary`}><Download className="size-4" /> Tải ảnh gửi Zalo (PNG)</a>
-        <a href={`/api/voucher/${token}/export?format=pdf`} download className={`${btn} bg-white`}><Printer className="size-4" /> Tải file in (PDF)</a>
+        <SaveFileButton href={`/api/voucher/${token}/export?format=png`} filename={`BC-${code}.png`} className={`${btn} bg-primary`}><Download className="size-4" /> Tải ảnh gửi Zalo (PNG)</SaveFileButton>
+        <SaveFileButton href={`/api/voucher/${token}/export?format=pdf`} filename={`BC-${code}.pdf`} className={`${btn} bg-white`}><Printer className="size-4" /> Tải file in (PDF)</SaveFileButton>
       </div>
       {(mapsUrl || tel) && (
         <div className="grid grid-cols-2 gap-3">

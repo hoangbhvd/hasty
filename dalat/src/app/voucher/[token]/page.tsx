@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { getVoucherResult } from "@/lib/voucher";
 import { A4Fit } from "@/components/a4-fit";
 import { VoucherView } from "@/components/voucher-view";
+import { AppBackButton } from "@/components/app-back-button";
 import { VoucherActions } from "@/components/voucher-actions";
 import { VoucherPrintStyle } from "@/components/voucher-print-style";
 
@@ -32,6 +33,7 @@ export default async function VoucherPage({ params }: { params: Promise<{ token:
 
   return (
     <main className="min-h-dvh space-y-5 px-3 py-6">
+      <AppBackButton />
       {v.config.mode === "CUSTOM_PDFME" && v.config.pdfme_config.base_pdf_url ? (
         // Chế độ 2: phiếu do server ghép từ PDF nền → hiển thị đúng bản sẽ tải về
         // eslint-disable-next-line @next/next/no-img-element
@@ -41,7 +43,7 @@ export default async function VoucherPage({ params }: { params: Promise<{ token:
           ? <A4Fit><VoucherView v={v} token={token} /></A4Fit> // A4: giữ nguyên bố cục máy tính, thu nhỏ vừa màn hình điện thoại
           : <VoucherView v={v} token={token} />
       )}
-      <VoucherActions token={token} mapsUrl={v.config.blocks.show_google_maps ? v.mapsUrl : null} phone={v.supportPhone ?? v.caretakerPhone} />
+      <VoucherActions token={token} code={v.bookingCode} mapsUrl={v.config.blocks.show_google_maps ? v.mapsUrl : null} phone={v.supportPhone ?? v.caretakerPhone} />
       {v.config.mode !== "CUSTOM_PDFME" && <VoucherPrintStyle boutique={isA4Template(v.config.template_id)} />}
     </main>
   );

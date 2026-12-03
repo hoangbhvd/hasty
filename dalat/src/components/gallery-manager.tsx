@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ShareImagesButton } from "@/components/share-images-button";
+import { SaveFileButton } from "@/components/save-file-button";
 import { ArrowDown, ArrowUp, Download, Link2, Play, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -191,7 +192,7 @@ export function GalleryManager({
                   </select>
                 ) : <span className="truncate text-muted-foreground">{m.roomName ?? active.name}</span>}
                 <span className="flex gap-1">
-                  <a href={`/api/media/${m.id}/download`} aria-label="Tải file gốc" className="brutal-btn grid size-9 place-items-center bg-white text-black"><Download className="size-4" /></a>
+                  <SaveFileButton href={`/api/media/${m.id}/download`} filename={decodeURIComponent(m.url.split("?")[0].split("/").pop() || `file-${m.id}`)} ariaLabel="Tải file gốc" busyLabel="" className="brutal-btn grid size-9 place-items-center bg-white text-black"><Download className="size-4" /></SaveFileButton>
                   {canEdit && <ActionButton action={() => deleteMediaAction(m.id)} confirm="Xoá file này?" ariaLabel="Xoá file" className="size-9 justify-center bg-destructive px-0"><Trash2 className="size-4" /></ActionButton>}
                 </span>
               </div>
