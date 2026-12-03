@@ -20,6 +20,9 @@ export default async function HostNewBookingPage({
       <Link href="/host/calendar" className="text-sm text-muted-foreground">← Lịch</Link>
       <h1 className="text-2xl font-semibold">Tạo booking thủ công</h1>
       <p className="text-sm text-muted-foreground">Dành cho khách lẻ / khách từ OTA. Booking vào thẳng trạng thái “Đã xác nhận”.</p>
+      {properties.length > 1 && (
+        <p><Link href="/host/bookings/group" className="font-semibold underline">Khách đặt nhiều căn? Tạo booking ghép →</Link></p>
+      )}
       {properties.length === 0 ? (
         <p className="text-muted-foreground">Bạn chưa có căn nào.</p>
       ) : (

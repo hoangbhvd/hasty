@@ -3,7 +3,7 @@ import "dotenv/config";
 import { test, after, before } from "node:test";
 import assert from "node:assert/strict";
 import { prisma } from "./db";
-import { BookingError, createBooking, transitionBooking, type CreateInput } from "./bookings";
+import { BookingError, createBooking, createGroupBooking, transitionBooking, type CreateInput } from "./bookings";
 import { expireHold, sendCheckinReminder, sweepExpiredHolds } from "./booking-jobs";
 
 const d = (s: string) => new Date(`${s}T00:00:00Z`);
@@ -137,4 +137,30 @@ test("check-in reminder only for confirmed bookings", async () => {
   assert.equal(await sendCheckinReminder(c.id), true);
   await transitionBooking(brokerId, c.id, "CANCEL");
   assert.equal(await sendCheckinReminder(c.id), false);
+});
+
+test("booking ghép: nguyên căn này + phòng lẻ căn khác; trùng ở bất kỳ căn nào thì không tạo gì", async () => {
+  const other = await prisma.property.create({
+    data: { sourceType: "HOST_MANAGED", hostId, name: `${tag}-g`, allowWholeUnit: true, allowIndividualRooms: false, baseWeekdayNet: 500, baseWeekendNet: 500 },
+  });
+  const dates = { checkIn: d("2030-09-02"), checkOut: d("2030-09-04") };
+  try {
+    const made = await createGroupBooking([
+      base({ ...dates, propertyId: other.id }),
+      base({ ...dates, bookingType: "ROOMS", roomIds: [roomA], guestCount: 8 }),
+    ]);
+    assert.equal(made.length, 2);
+    assert.ok(made[0].groupId && made[0].groupId === made[1].groupId);
+    // phòng lẻ đã đặt → nguyên căn đó bị chặn; ngược lại căn nguyên đã đặt thì đơn ghép mới không tạo được gì
+    assert.equal(await attempt(base({ ...dates, bookingType: "WHOLE_UNIT" })), "blocked");
+    const before = await prisma.booking.count({ where: { propertyId: { in: [propId, other.id] } } });
+    await assert.rejects(createGroupBooking([base({ ...dates, bookingType: "ROOMS", roomIds: [roomB] }), base({ ...dates, propertyId: other.id })]), BookingError);
+    assert.equal(await prisma.booking.count({ where: { propertyId: { in: [propId, other.id] } } }), before);
+  } finally {
+    const where = { booking: { propertyId: other.id } };
+    await prisma.message.deleteMany({ where: { conversation: where } });
+    await prisma.conversation.deleteMany({ where });
+    await prisma.booking.deleteMany({ where: { propertyId: other.id } });
+    await prisma.property.delete({ where: { id: other.id } });
+  }
 });

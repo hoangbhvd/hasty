@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { effectiveAccess, staffMay } from "@/lib/staff";
 import { prisma } from "@/lib/db";
 import { Prisma } from "@/generated/prisma/client";
@@ -93,10 +94,8 @@ async function generateCode(tx: Prisma.TransactionClient): Promise<string> {
   throw new BookingError("Không tạo được mã booking, thử lại");
 }
 
-/** Tạo booking / giữ phòng. Toàn bộ chạy trong 1 transaction, khoá dòng `properties` trước khi kiểm tra trùng lịch. */
-export async function createBooking(input: CreateInput) {
-  const run = () =>
-    prisma.$transaction(async (tx) => {
+/** Một booking trên một căn, chạy trong transaction của bên gọi. Khoá dòng `properties` trước khi kiểm tra trùng lịch. */
+async function createInTx(tx: Prisma.TransactionClient, input: CreateInput, groupId: string | null) {
       const property = await tx.property.findUnique({ where: { id: input.propertyId }, include: { rooms: true } });
       if (!property) throw new BookingError("Không tìm thấy căn");
 
@@ -138,7 +137,7 @@ export async function createBooking(input: CreateInput) {
           if (roomIds.length === 0) throw new BookingError("Chọn ít nhất một phòng");
           const own = property.rooms.filter((r) => roomIds.includes(r.id));
           if (own.length !== roomIds.length) throw new BookingError("Phòng không thuộc căn này");
-          if (own.reduce((s, r) => s + r.maxGuests, 0) < input.guestCount) throw new BookingError("Số khách vượt sức chứa các phòng đã chọn");
+          if (!groupId && own.reduce((s, r) => s + r.maxGuests, 0) < input.guestCount) throw new BookingError("Số khách vượt sức chứa các phòng đã chọn");
         }
       }
 
@@ -180,6 +179,7 @@ export async function createBooking(input: CreateInput) {
       const booking = await tx.booking.create({
         data: {
           bookingCode: await generateCode(tx),
+          groupId,
           propertyId: property.id,
           hostId: external ? null : property.hostId,
           brokerId: input.as === "BROKER" ? input.actorId : null,
@@ -210,15 +210,50 @@ export async function createBooking(input: CreateInput) {
           : `Booking ${booking.bookingCode} đã được tạo cho khách ${booking.guestName}.`,
       );
       return booking;
-    }, { timeout: 15_000 });
+}
 
+/** Chạy transaction; va chạm mã booking (hiếm) thì thử lại 1 lần. */
+async function runTx<T>(fn: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
+  const run = () => prisma.$transaction(fn, { timeout: 15_000 });
   try {
     return await run();
   } catch (e) {
-    // Va chạm mã booking (hiếm): thử lại 1 lần
     if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") return await run();
     throw e;
   }
+}
+
+/** Tạo booking / giữ phòng trên một căn. */
+export async function createBooking(input: CreateInput) {
+  return runTx((tx) => createInTx(tx, input, null));
+}
+
+/**
+ * Booking ghép: nhiều căn (mỗi căn nguyên căn hoặc vài phòng lẻ) cho cùng một khách, tạo tất cả hoặc không gì cả.
+ * Mỗi căn là một booking riêng (giữ nguyên giá, hoa hồng, phiếu của căn đó), nối với nhau bằng groupId.
+ * Sức chứa không kiểm theo từng căn vì số khách là của cả đoàn.
+ */
+export async function createGroupBooking(inputs: CreateInput[]) {
+  if (inputs.length === 0) throw new BookingError("Chọn ít nhất một căn hoặc phòng");
+  if (new Set(inputs.map((i) => i.propertyId)).size !== inputs.length) throw new BookingError("Mỗi căn chỉ chọn một lần (nguyên căn hoặc phòng lẻ)");
+  if (inputs.length === 1) return [await createBooking(inputs[0])];
+  // Khoá theo thứ tự id cố định để hai đơn ghép đồng thời không khoá chéo nhau
+  const sorted = [...inputs].sort((a, b) => a.propertyId.localeCompare(b.propertyId));
+  const groupId = randomUUID();
+  return runTx(async (tx) => {
+    for (const i of sorted) await tx.$queryRaw`SELECT id FROM properties WHERE id = ${i.propertyId}::uuid FOR UPDATE`;
+    const out = [];
+    for (const i of sorted) {
+      try {
+        out.push(await createInTx(tx, i, groupId));
+      } catch (e) {
+        if (!(e instanceof BookingError)) throw e;
+        const p = await tx.property.findUnique({ where: { id: i.propertyId }, select: { name: true } });
+        throw new BookingError(`${p?.name ?? "Căn"}: ${e.message}`);
+      }
+    }
+    return out;
+  });
 }
 
 // ───────── Chuyển trạng thái ─────────
@@ -301,7 +336,7 @@ export async function editBooking(actorId: string, bookingId: string, input: Edi
     if (!b || (b.brokerId ?? b.hostId) !== actorId) throw new BookingError("Chỉ người tạo booking mới được sửa");
     if (b.status === "CANCELLED" || b.status === "CHECKED_OUT") throw new BookingError("Booking đã kết thúc, không sửa được");
     if (b.status === "HOLDING" && b.holdExpiresAt && b.holdExpiresAt <= new Date()) throw new BookingError("Giữ phòng đã hết hạn");
-    if (b.bookingType === "ROOMS" && b.rooms.reduce((s, r) => s + r.room.maxGuests, 0) < input.guestCount) {
+    if (!b.groupId && b.bookingType === "ROOMS" && b.rooms.reduce((s, r) => s + r.room.maxGuests, 0) < input.guestCount) {
       throw new BookingError("Số khách vượt sức chứa các phòng đã đặt");
     }
     // ── Giá ──

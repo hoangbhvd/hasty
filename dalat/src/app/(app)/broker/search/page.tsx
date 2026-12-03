@@ -86,6 +86,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
   return (
     <div className="space-y-5">
       <h1 className="text-2xl font-semibold">Tìm phòng trống</h1>
+      <p><Link href="/broker/book-group" className="font-semibold underline">Khách đặt nhiều căn? Tạo booking ghép →</Link></p>
       <form method="GET" className="space-y-4 rounded border border-black bg-white p-4">
         <div className="grid gap-3 sm:grid-cols-3">
           <Field label="Check-in" htmlFor="checkIn"><Input id="checkIn" name="checkIn" type="date" min={todayVn()} defaultValue={defaultIn} className="h-11 text-base" required /></Field>

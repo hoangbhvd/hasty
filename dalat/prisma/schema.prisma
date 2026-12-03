@@ -379,6 +379,8 @@ model Booking {
   hostId     String? @map("host_id") @db.Uuid
   brokerId   String? @map("broker_id") @db.Uuid
 
+  /// Booking ghép nhiều căn: các booking cùng groupId được tạo chung một lần cho một khách
+  groupId        String?       @map("group_id") @db.Uuid
   bookingType    BookingType   @map("booking_type")
   manualRoomInfo String?       @map("manual_room_info")
   checkIn        DateTime      @map("check_in") @db.Date
@@ -421,6 +423,7 @@ model Booking {
   @@index([hostId])
   @@index([brokerId])
   @@index([status, holdExpiresAt])
+  @@index([groupId])
   @@map("bookings")
 }
 

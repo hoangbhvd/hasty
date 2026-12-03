@@ -1,3 +1,4 @@
+import { prisma } from "@/lib/db";
 import { parseVoucherConfig } from "@/lib/voucher-config";
 import { differingNights } from "@/lib/voucher";
 import { isVoucherExpired } from "@/lib/voucher-link";
@@ -41,6 +42,14 @@ export async function BookingDetail({ userId, bookingId, viewer }: { userId: str
   if (!loaded || loaded.role !== viewer) notFound();
   const { booking: b, external } = loaded;
   const l = bookingLedger(b);
+  // Các booking khác trong cùng đơn ghép mà người xem là một bên
+  const siblings = b.groupId
+    ? await prisma.booking.findMany({
+        where: { groupId: b.groupId, id: { not: b.id }, ...(viewer === "HOST" ? { hostId: userId } : { brokerId: userId }) },
+        include: { property: { select: { name: true } }, rooms: { include: { room: true } } },
+        orderBy: { bookingCode: "asc" },
+      })
+    : [];
 
   const base = (process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000").replace(/\/$/, "");
   const voucherUrl = `${base}/voucher/${b.voucherToken}`;
@@ -71,6 +80,21 @@ export async function BookingDetail({ userId, bookingId, viewer }: { userId: str
         </div>
         <p className="font-mono text-sm text-muted-foreground">{b.bookingCode}</p>
       </div>
+
+      {siblings.length > 0 && (
+        <section className="space-y-2 rounded border border-black bg-white p-4">
+          <h2 className="font-semibold">Đơn ghép: {siblings.length + 1} căn</h2>
+          <p className="text-sm text-muted-foreground">Mỗi căn có trạng thái, thanh toán và phiếu xác nhận riêng — xác nhận hoặc huỷ từng booking.</p>
+          <ul className="space-y-1 text-sm">
+            {siblings.map((s) => (
+              <li key={s.id}>
+                <Link href={`/${viewer === "HOST" ? "host" : "broker"}/bookings/${s.id}`} className="underline">{s.property.name} · {s.bookingType === "ROOMS" ? s.rooms.map((r) => r.room.name).join(", ") : "Nguyên căn"}</Link>
+                {" "}— {STATUS_LABEL[s.status]} · {Number(s.guestTotalPrice).toLocaleString("vi-VN")}đ
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       <section className="space-y-2 rounded border border-black bg-white p-4 shadow-brutal-sm md:brutal-card">
         <dl className="text-sm">
