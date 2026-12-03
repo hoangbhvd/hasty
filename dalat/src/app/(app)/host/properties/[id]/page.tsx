@@ -38,6 +38,7 @@ export default async function EditPropertyPage({ params }: { params: Promise<{ i
 
   const defaults: PropertyDefaults = {
     ...p,
+    facility: p.facilityId ? await prisma.facility.findUnique({ where: { id: p.facilityId } }) : null,
     baseWeekdayNet: p.baseWeekdayNet ? Number(p.baseWeekdayNet) : null,
     baseWeekendNet: p.baseWeekendNet ? Number(p.baseWeekendNet) : null,
     amenities: p.amenities as PropertyDefaults["amenities"],

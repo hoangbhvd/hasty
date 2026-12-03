@@ -1,8 +1,12 @@
 import { prisma } from "@/lib/db";
+import type { DalatArea, Facility } from "@/generated/prisma/client";
 
 export class FacilityError extends Error {}
 
-export type FacilityInput = { name: string; address: string | null; googleMapsUrl: string | null };
+export type FacilityInput = {
+  name: string; address: string | null; googleMapsUrl: string | null;
+  area?: DalatArea; ownerName?: string | null; ownerPhone?: string | null; caretakerPhone?: string | null;
+};
 /** Chủ nhà (chuỗi id) hoặc CTV quản lý homestay ngoài. */
 export type Owner = string | { brokerId: string };
 
@@ -15,24 +19,53 @@ const own = async (o: Owner, id: string) => {
   return f;
 };
 
-/** Địa chỉ và bản đồ của cơ sở (nếu đã nhập) áp cho mọi căn bên trong. */
-const shared = (f: { address: string | null; googleMapsUrl: string | null }) => ({
-  ...(f.address ? { address: f.address } : {}), ...(f.googleMapsUrl ? { googleMapsUrl: f.googleMapsUrl } : {}),
-});
+/** Trường chung: tên ở căn → giá trị tương ứng ở cơ sở. */
+const FROM = {
+  area: (f: Facility) => f.area,
+  address: (f: Facility) => f.address,
+  googleMapsUrl: (f: Facility) => f.googleMapsUrl,
+  externalHostName: (f: Facility) => f.ownerName,
+  externalHostPhone: (f: Facility) => f.ownerPhone,
+  caretakerPhone: (f: Facility) => f.caretakerPhone,
+} as const;
+export type SharedKey = keyof typeof FROM;
+export const SHARED_KEYS = Object.keys(FROM) as SharedKey[];
+export type SharedInput = { area?: DalatArea | null; address?: string | null; googleMapsUrl?: string | null; externalHostName?: string | null; externalHostPhone?: string | null; caretakerPhone?: string | null };
+
+/** Giá trị của cơ sở cho mọi trường chung, trừ những trường căn đã sửa riêng. */
+function inherited(f: Facility, keep: string[] = []) {
+  return Object.fromEntries(SHARED_KEYS.filter((k) => !keep.includes(k)).map((k) => [k, FROM[k](f)])) as SharedInput & { area?: DalatArea };
+}
+
+/** Form của căn: ô để trống (hoặc giống cơ sở) = theo cơ sở; khác đi = sửa riêng cho căn. */
+function resolve(f: Facility, input: SharedInput) {
+  const ownFields: string[] = [];
+  const data = inherited(f) as Record<string, unknown>;
+  for (const k of SHARED_KEYS) {
+    const v = input[k];
+    if (v && v !== FROM[k](f)) { data[k] = v; ownFields.push(k); }
+  }
+  return { ...(data as SharedInput & { area?: DalatArea }), ownFields };
+}
 
 export async function saveFacility(o: Owner, id: string | null, input: FacilityInput) {
   if (input.name.trim().length < 2) throw new FacilityError("Nhập tên cơ sở");
   if (!id) return prisma.facility.create({ data: { ...input, ...ownerOf(o) } });
   await own(o, id);
-  const f = await prisma.facility.update({ where: { id }, data: input });
-  await prisma.property.updateMany({ where: { facilityId: id, ...propsOf(o) }, data: shared(f) });
-  return f;
+  return prisma.$transaction(async (tx) => {
+    const f = await tx.facility.update({ where: { id }, data: input });
+    for (const p of await tx.property.findMany({ where: { facilityId: id, ...propsOf(o) }, select: { id: true, ownFields: true } })) {
+      await tx.property.update({ where: { id: p.id }, data: inherited(f, p.ownFields) });
+    }
+    return f;
+  });
 }
 
 export async function moveProperty(o: Owner, propertyId: string, facilityId: string) {
   const f = await own(o, facilityId);
-  const r = await prisma.property.updateMany({ where: { id: propertyId, ...propsOf(o) }, data: { facilityId, ...shared(f) } });
-  if (!r.count) throw new FacilityError("Không tìm thấy căn");
+  const p = await prisma.property.findFirst({ where: { id: propertyId, ...propsOf(o) }, select: { ownFields: true } });
+  if (!p) throw new FacilityError("Không tìm thấy căn");
+  await prisma.property.update({ where: { id: propertyId }, data: { facilityId, ...inherited(f, p.ownFields) } });
 }
 
 export async function deleteFacility(o: Owner, id: string) {
@@ -41,22 +74,10 @@ export async function deleteFacility(o: Owner, id: string) {
   await prisma.facility.delete({ where: { id } });
 }
 
-export async function facilityFor(o: Owner, id: string) {
+/** Dữ liệu ghi vào một căn thuộc cơ sở `id` (khi tạo hoặc sửa căn). */
+export async function facilityFor(o: Owner, id: string, input: SharedInput) {
   const f = await own(o, id);
-  return { facilityId: f.id, ...shared(f) };
-}
-
-/**
- * Địa chỉ/bản đồ khi sửa một căn: cơ sở chỉ có căn này thì cơ sở đổi theo căn;
- * cơ sở nhiều căn thì căn theo cơ sở (sửa địa chỉ ở "Sửa cơ sở").
- */
-export async function syncOnEdit(o: Owner, facilityId: string, data: { address: string | null; googleMapsUrl: string | null }) {
-  const f = await own(o, facilityId);
-  if ((await prisma.property.count({ where: { facilityId } })) <= 1) {
-    await prisma.facility.update({ where: { id: facilityId }, data: { address: data.address, googleMapsUrl: data.googleMapsUrl } });
-    return {};
-  }
-  return shared(f);
+  return { facilityId: f.id, ...resolve(f, input) };
 }
 
 export const ownerFacilities = (o: Owner) => prisma.facility.findMany({ where: ownerOf(o), orderBy: { name: "asc" } });

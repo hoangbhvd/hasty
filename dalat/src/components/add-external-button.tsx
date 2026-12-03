@@ -2,9 +2,10 @@
 
 import { Modal } from "@/components/modal";
 import { ExternalPropertyForm, type ExternalDefaults } from "@/components/external-property-form";
+import type { FacilityValues } from "@/components/shared-fields";
 import { createExternalPropertyAction, updateExternalPropertyAction } from "@/app/(app)/broker/properties/actions";
 
-export function AddExternalButton({ facilities, facilityId, label = "+ Thêm Homestay ngoài" }: { facilities?: { id: string; name: string }[]; facilityId?: string; label?: string }) {
+export function AddExternalButton({ facilities, facilityId, label = "+ Thêm Homestay ngoài" }: { facilities?: ({ id: string; name: string } & FacilityValues)[]; facilityId?: string; label?: string }) {
   return (
     <Modal trigger={label} title="Thêm căn ngoài hệ thống">
       {(close) => <ExternalPropertyForm action={createExternalPropertyAction} onDone={close} facilities={facilities} facilityId={facilityId} />}

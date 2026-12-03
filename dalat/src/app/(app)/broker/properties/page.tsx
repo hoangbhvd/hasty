@@ -25,6 +25,9 @@ export default async function BrokerPropertiesPage() {
     }),
   ]);
 
+  // chỉ gửi xuống trình duyệt các trường form cần
+  const options = facilities.map((f) => ({ id: f.id, name: f.name, area: f.area, address: f.address, googleMapsUrl: f.googleMapsUrl, ownerName: f.ownerName, ownerPhone: f.ownerPhone, caretakerPhone: f.caretakerPhone }));
+
   const Card = ({ p, sub }: { p: (typeof linked)[number]; sub: string }) => (
     <li>
       <Link href={`/broker/properties/${p.id}`} className="block overflow-hidden rounded border border-black bg-white shadow-brutal-sm md:brutal-card hover:bg-muted">
@@ -42,7 +45,7 @@ export default async function BrokerPropertiesPage() {
     <div className="space-y-8">
       <div className="flex items-center justify-between gap-2">
         <h1 className="text-2xl font-semibold">Homestay</h1>
-        <AddExternalButton facilities={facilities.map((f) => ({ id: f.id, name: f.name }))} />
+        <AddExternalButton facilities={options} />
       </div>
 
       <section className="space-y-3">
@@ -55,7 +58,7 @@ export default async function BrokerPropertiesPage() {
                 <h3 className="font-bold">{f.name}</h3>
                 <p className="text-sm text-muted-foreground">{f.address ?? "Chưa có địa chỉ"}</p>
               </div>
-              <AddExternalButton label="+ Thêm căn" facilities={facilities.map((x) => ({ id: x.id, name: x.name }))} facilityId={f.id} />
+              <AddExternalButton label="+ Thêm căn" facilities={options} facilityId={f.id} />
             </div>
             {f.properties.length > 0 && (
               <ul className="divide-y divide-black/20 rounded border border-black">
@@ -73,7 +76,7 @@ export default async function BrokerPropertiesPage() {
               </ul>
             )}
             <Collapse title="Sửa cơ sở">
-              <FacilityForm as="broker" id={f.id} defaults={{ name: f.name, address: f.address, googleMapsUrl: f.googleMapsUrl }} />
+              <FacilityForm as="broker" id={f.id} defaults={options.find((x) => x.id === f.id)} />
               {f.properties.length === 0 && <ActionButton action={deleteFacilityAction.bind(null, "broker", f.id)} confirm="Xoá cơ sở này?" className="bg-destructive">Xoá cơ sở</ActionButton>}
             </Collapse>
           </div>

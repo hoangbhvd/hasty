@@ -44,7 +44,7 @@ test("tạo rồi sửa: các trường được cập nhật, SĐT chuẩn hoá
   assert.equal(Number(u.baseWeekdayNet), 1_000_000);
   assert.equal(Number(u.baseWeekendNet), 1_200_000); // giữ nguyên vì form vẫn gửi giá trị cũ
   assert.equal(u.externalHostPhone, "0922111222");
-  assert.equal(u.googleMapsUrl, null); // xoá khi để trống
+  assert.equal(u.googleMapsUrl, "https://maps.example/x"); // để trống = theo cơ sở
   assert.equal(u.checkinGuide, null);
   assert.equal(u.sourceType, "BROKER_EXTERNAL"); // không đổi loại
   assert.equal(u.createdByBrokerId, owner);

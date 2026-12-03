@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { prisma } from "@/lib/db";
-import { facilityFor, syncOnEdit } from "@/lib/facilities";
+import { facilityFor, type SharedInput } from "@/lib/facilities";
 import { occupyingWhere } from "@/lib/availability";
 import { normalizePhone } from "@/lib/phone";
 import { AreaEnum, optMoney, optPhone, optText, optUrl } from "@/lib/validators";
@@ -9,7 +9,7 @@ export class ExternalPropertyError extends Error {}
 
 export const externalSchema = z.object({
   name: z.string().trim().min(2, "Nhập tên homestay").max(120),
-  area: AreaEnum,
+  area: z.preprocess((v) => (v === "" ? undefined : v), AreaEnum.optional()),
   externalHostName: optText,
   externalHostPhone: optPhone,
   baseWeekdayNet: optMoney,
@@ -48,19 +48,20 @@ function toData(v: ExternalInput) {
   };
 }
 
-const inFacility = async (brokerId: string, id: string) => {
+const inFacility = async (brokerId: string, id: string, data: SharedInput) => {
   try {
-    return await facilityFor({ brokerId }, id);
+    return await facilityFor({ brokerId }, id, data);
   } catch {
     throw new ExternalPropertyError("Không tìm thấy cơ sở");
   }
 };
 
 export async function createExternalProperty(brokerId: string, v: ExternalInput) {
-  const facility = v.facilityId ? await inFacility(brokerId, v.facilityId) : {};
+  const data = toData(v);
+  const facility = v.facilityId ? await inFacility(brokerId, v.facilityId, data) : {};
   return prisma.property.create({
     data: {
-      ...toData(v), ...facility, sourceType: "BROKER_EXTERNAL", hostId: null, createdByBrokerId: brokerId,
+      ...data, ...facility, sourceType: "BROKER_EXTERNAL", hostId: null, createdByBrokerId: brokerId,
       allowWholeUnit: true, allowIndividualRooms: false,
     },
   });
@@ -74,7 +75,7 @@ export async function updateExternalProperty(brokerId: string, propertyId: strin
   });
   if (!owned) throw new ExternalPropertyError("Không tìm thấy homestay");
   const data = toData(v);
-  const facility = owned.facilityId ? await syncOnEdit({ brokerId }, owned.facilityId, data) : {};
+  const facility = owned.facilityId ? await inFacility(brokerId, owned.facilityId, data) : {};
   return prisma.property.update({ where: { id: propertyId }, data: { ...data, ...facility } });
 }
 

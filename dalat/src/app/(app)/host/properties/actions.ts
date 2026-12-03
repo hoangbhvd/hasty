@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
 import { requireUser } from "@/lib/session";
 import { getHostProperty, getManagedProperty } from "@/lib/access";
-import { facilityFor, syncOnEdit } from "@/lib/facilities";
+import { facilityFor } from "@/lib/facilities";
 import { normalizePhone } from "@/lib/phone";
 import { amenitiesFromForm, propertyFromForm, roomSchema, TierEnum, optMoney } from "@/lib/validators";
 import { parseDateOnly } from "@/lib/format";
@@ -28,6 +28,8 @@ function propertyData(fd: FormData) {
       name: v.name,
       description: v.description ?? null,
       area: v.area,
+      externalHostName: v.externalHostName ?? null,
+      externalHostPhone: phoneOrUndef(v.externalHostPhone),
       distanceToMarketKm: v.distanceToMarketKm ?? null,
       roadAccess: v.roadAccess,
       slopeLevel: v.slopeLevel,
@@ -54,7 +56,7 @@ export async function createPropertyAction(_: FormState, fd: FormData): Promise<
   const chosen = String(fd.get("facilityId") ?? "");
   let facility = {};
   if (chosen) {
-    try { facility = await facilityFor(user.id, chosen); } catch { return { error: "Không tìm thấy cơ sở" }; }
+    try { facility = await facilityFor(user.id, chosen, r.data); } catch { return { error: "Không tìm thấy cơ sở" }; }
   }
   const p = await prisma.property.create({
     data: { ...r.data, ...facility, sourceType: "HOST_MANAGED", hostId: user.id },
@@ -68,7 +70,7 @@ export async function updatePropertyAction(id: string, _: FormState, fd: FormDat
   const r = propertyData(fd);
   if ("error" in r) return { error: r.error };
   const cur = await prisma.property.findUnique({ where: { id }, select: { facilityId: true } });
-  const facility = cur?.facilityId ? await syncOnEdit(user.id, cur.facilityId, r.data) : {};
+  const facility = cur?.facilityId ? await facilityFor(user.id, cur.facilityId, r.data) : {};
   await prisma.property.update({ where: { id }, data: { ...r.data, ...facility } });
   revalidatePath(`/host/properties/${id}`);
   revalidatePath("/host/properties");

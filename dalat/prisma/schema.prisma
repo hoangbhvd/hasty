@@ -244,6 +244,11 @@ model Facility {
   name              String
   address           String?
   googleMapsUrl     String?  @map("google_maps_url")
+  /// Thông tin chung: căn mặc định lấy theo cơ sở, sửa riêng được (xem Property.ownFields)
+  area              DalatArea @default(KHAC)
+  ownerName         String?  @map("owner_name")
+  ownerPhone        String?  @map("owner_phone")
+  caretakerPhone    String?  @map("caretaker_phone")
   createdAt         DateTime @default(now()) @map("created_at")
 
   properties Property[]
@@ -258,6 +263,8 @@ model Property {
   hostId            String?    @map("host_id") @db.Uuid
   createdByBrokerId String?    @map("created_by_broker_id") @db.Uuid
   facilityId        String?    @map("facility_id") @db.Uuid
+  /// Tên các trường chung mà căn đã sửa riêng (còn lại luôn bằng giá trị của cơ sở)
+  ownFields         String[]   @default([]) @map("own_fields")
   externalHostName  String?    @map("external_host_name")
   externalHostPhone String?    @map("external_host_phone")
 

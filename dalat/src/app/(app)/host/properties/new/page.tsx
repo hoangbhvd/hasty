@@ -13,7 +13,7 @@ export default async function NewPropertyPage({ searchParams }: { searchParams: 
       <h1 className="text-2xl font-semibold">Thêm căn mới</h1>
       <PropertyForm
         action={createPropertyAction} submitLabel="Tạo căn" facilities={facilities}
-        defaults={chosen ? { facilityId: chosen.id, address: chosen.address, googleMapsUrl: chosen.googleMapsUrl } : undefined}
+        defaults={chosen ? { facilityId: chosen.id, facility: chosen } : undefined}
       />
     </div>
   );

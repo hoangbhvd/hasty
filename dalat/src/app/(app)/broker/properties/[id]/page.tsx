@@ -71,6 +71,7 @@ export default async function BrokerPropertyPage({ params, searchParams }: { par
         <EditExternalButton
           id={id}
           defaults={{
+            ownFields: p.ownFields, facility: p.facilityId ? await prisma.facility.findUnique({ where: { id: p.facilityId } }) : null,
             name: p.name, area: p.area, address: p.address, googleMapsUrl: p.googleMapsUrl, externalHostName: p.externalHostName, externalHostPhone: p.externalHostPhone,
             baseWeekdayNet: p.baseWeekdayNet ? Number(p.baseWeekdayNet) : null, baseWeekendNet: p.baseWeekendNet ? Number(p.baseWeekendNet) : null,
             caretakerPhone: p.caretakerPhone, checkinGuide: p.checkinGuide,

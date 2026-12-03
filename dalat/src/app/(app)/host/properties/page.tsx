@@ -52,7 +52,7 @@ export default async function HostPropertiesPage() {
           <details>
             <summary className="cursor-pointer text-sm font-medium underline">Sửa cơ sở</summary>
             <div className="mt-3 space-y-3">
-              <FacilityForm id={f.id} defaults={{ name: f.name, address: f.address, googleMapsUrl: f.googleMapsUrl }} />
+              <FacilityForm id={f.id} defaults={f} />
               {f.properties.length === 0 && <ActionButton action={deleteFacilityAction.bind(null, "host", f.id)} confirm="Xoá cơ sở này?" className="bg-destructive">Xoá cơ sở</ActionButton>}
             </div>
           </details>

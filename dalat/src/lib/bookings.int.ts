@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { prisma } from "./db";
 import { getVoucherData } from "./voucher";
 import { setRentalLabel } from "./voucher-link";
-import { moveProperty } from "./facilities";
+import { facilityFor, moveProperty, saveFacility } from "./facilities";
 import { createExternalProperty, parseExternalInput } from "./external-property";
 import { BookingError, createBooking, createGroupBooking, transitionBooking, transitionGroup, type CreateInput } from "./bookings";
 import { expireHold, sendCheckinReminder, sweepExpiredHolds } from "./booking-jobs";
@@ -237,7 +237,14 @@ test("cơ sở: căn tự gắn cơ sở theo địa chỉ; đơn ghép khác c�
     const dates = { checkIn: d("2030-11-04"), checkOut: d("2030-11-05"), actorId: hostId, as: "HOST" as const };
     await assert.rejects(createGroupBooking([base({ ...dates, propertyId: a.id }), base({ ...dates, propertyId: c.id })]), /cùng một cơ sở/);
     await moveProperty(hostId, c.id, a.facilityId!);
+    // c có địa chỉ riêng từ lúc tạo (cơ sở riêng của nó), chuyển sang cơ sở a thì lấy theo a
     assert.equal((await prisma.property.findUniqueOrThrow({ where: { id: c.id } })).address, "12 Đồi Thông");
+    const get = async (id: string) => prisma.property.findUniqueOrThrow({ where: { id } });
+    // sửa riêng SĐT quản gia ở căn c; đổi thông tin cơ sở thì a nhận hết, c giữ phần sửa riêng
+    await prisma.property.update({ where: { id: c.id }, data: await facilityFor(hostId, a.facilityId!, { caretakerPhone: "0911000000" }) });
+    await saveFacility(hostId, a.facilityId!, { name: "Khu", address: "Địa chỉ mới", googleMapsUrl: null, area: "TRUNG_TAM", ownerName: "Cô Lan", ownerPhone: "0922000000", caretakerPhone: "0933000000" });
+    assert.deepEqual([(await get(a.id)).address, (await get(a.id)).caretakerPhone, (await get(a.id)).externalHostName, (await get(a.id)).area], ["Địa chỉ mới", "0933000000", "Cô Lan", "TRUNG_TAM"]);
+    assert.deepEqual([(await get(c.id)).address, (await get(c.id)).caretakerPhone], ["Địa chỉ mới", "0911000000"]);
     await assert.rejects(moveProperty(otherBrokerId, c.id, a.facilityId!));
   } finally {
     const ids = [a.id, b.id, c.id];

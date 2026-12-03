@@ -4,7 +4,8 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireUser } from "@/lib/session";
 import { deleteFacility, FacilityError, moveProperty, saveFacility, type Owner } from "@/lib/facilities";
-import { optText, optUrl } from "@/lib/validators";
+import { AreaEnum, optPhone, optText, optUrl } from "@/lib/validators";
+import { normalizePhone } from "@/lib/phone";
 import type { FormState } from "@/app/(auth)/actions";
 
 type As = "host" | "broker";
@@ -23,13 +24,21 @@ async function run(as: As, f: (owner: Owner) => Promise<unknown>): Promise<FormS
   return {};
 }
 
-const schema = z.object({ name: z.string().trim().min(2, "Nhập tên cơ sở").max(120), address: optText, googleMapsUrl: optUrl });
+const schema = z.object({
+  name: z.string().trim().min(2, "Nhập tên cơ sở").max(120), address: optText, googleMapsUrl: optUrl,
+  area: AreaEnum.catch("KHAC"), ownerName: optText, ownerPhone: optPhone, caretakerPhone: optPhone,
+});
+const ph = (s?: string) => (s ? (normalizePhone(s) ?? s) : null);
 
 /** id rỗng = tạo mới */
 export async function saveFacilityAction(as: As, id: string, _: FormState, fd: FormData): Promise<FormState> {
   const p = schema.safeParse(Object.fromEntries(fd.entries()));
   if (!p.success) return { error: p.error.issues[0].message };
-  return run(as, (o) => saveFacility(o, id || null, { name: p.data.name, address: p.data.address ?? null, googleMapsUrl: p.data.googleMapsUrl ?? null }));
+  const v = p.data;
+  return run(as, (o) => saveFacility(o, id || null, {
+    name: v.name, address: v.address ?? null, googleMapsUrl: v.googleMapsUrl ?? null, area: v.area,
+    ownerName: v.ownerName ?? null, ownerPhone: ph(v.ownerPhone), caretakerPhone: ph(v.caretakerPhone),
+  }));
 }
 
 export async function movePropertyAction(as: As, propertyId: string, _: FormState, fd: FormData): Promise<FormState> {

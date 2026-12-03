@@ -3,12 +3,14 @@
 import { useSafeForm } from "@/lib/use-safe-form";
 import { Button } from "@/components/ui/button";
 import { Collapse } from "@/components/collapse";
+import { SharedFields, type FacilityValues } from "@/components/shared-fields";
 import { Input } from "@/components/ui/input";
 import { Check, Field, Select, Textarea } from "@/components/form-fields";
-import { AREA_LABEL, ROAD_LABEL, SLOPE_LABEL, VIEW_OPTIONS, enumOptions } from "@/lib/labels";
+import { ROAD_LABEL, SLOPE_LABEL, VIEW_OPTIONS, enumOptions } from "@/lib/labels";
 import type { FormState } from "@/app/(auth)/actions";
 
 export type PropertyDefaults = {
+  ownFields?: string[]; facility?: FacilityValues | null; externalHostName?: string | null; externalHostPhone?: string | null;
   facilityId?: string | null;
   name?: string; description?: string | null; area?: string; distanceToMarketKm?: number | null;
   roadAccess?: string; slopeLevel?: string; address?: string | null; googleMapsUrl?: string | null; checkinGuide?: string | null;
@@ -61,14 +63,14 @@ export function PropertyForm({
         </div>
       </section>
 
-      <Collapse title="Mô tả và đặc điểm" hint="Không bắt buộc: mô tả, khu vực, tiện nghi, view">
+      <Collapse title="Thông tin theo cơ sở" hint="Khu vực, địa chỉ, bản đồ, chủ nhà, quản gia: để trống là theo cơ sở">
+        <SharedFields own={defaults} ownFields={defaults.ownFields} facility={defaults.facility} />
+      </Collapse>
+      <Collapse title="Mô tả và đặc điểm" hint="Không bắt buộc: mô tả, tiện nghi, view">
         <Field label="Mô tả" htmlFor="description">
           <Textarea id="description" name="description" defaultValue={defaults.description ?? ""} />
         </Field>
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Khu vực" htmlFor="area">
-            <Select id="area" name="area" defaultValue={defaults.area ?? "TRUNG_TAM"} options={enumOptions(AREA_LABEL)} />
-          </Field>
           <Field label="Cách Chợ Đà Lạt (km)" htmlFor="distanceToMarketKm">
             <Input id="distanceToMarketKm" name="distanceToMarketKm" type="number" step="0.1" min="0" inputMode="decimal" defaultValue={defaults.distanceToMarketKm ?? ""} className="h-11 text-base" />
           </Field>
@@ -97,16 +99,7 @@ export function PropertyForm({
           </div>
         </fieldset>
       </Collapse>
-      <Collapse title="Địa chỉ và vận hành" hint="Địa chỉ, bản đồ, quản gia, nội quy">
-        <Field label="Địa chỉ (hiện trên phiếu xác nhận)" htmlFor="address">
-          <Input id="address" name="address" defaultValue={defaults.address ?? ""} maxLength={300} className="h-11 text-base" />
-        </Field>
-        <Field label="Link Google Maps" htmlFor="googleMapsUrl">
-          <Input id="googleMapsUrl" name="googleMapsUrl" type="url" defaultValue={defaults.googleMapsUrl ?? ""} className="h-11 text-base" />
-        </Field>
-        <Field label="SĐT quản gia / người trông nhà" htmlFor="caretakerPhone">
-          <Input id="caretakerPhone" name="caretakerPhone" type="tel" defaultValue={defaults.caretakerPhone ?? ""} className="h-11 text-base" />
-        </Field>
+      <Collapse title="Vận hành" hint="Hướng dẫn check-in, nội quy">
         <Field label="Hướng dẫn check-in" htmlFor="checkinGuide">
           <Textarea id="checkinGuide" name="checkinGuide" defaultValue={defaults.checkinGuide ?? ""} />
         </Field>

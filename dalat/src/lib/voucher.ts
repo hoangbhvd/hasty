@@ -56,7 +56,7 @@ const SELECT = {
   checkIn: true, checkOut: true, checkInTime: true, checkOutTime: true, guestName: true, guestPhone: true, guestCount: true, childCount: true,
   guestTotalPrice: true, nightlyPrices: true, extraFees: true, rentalLabel: true, groupRentalLabel: true,
   hostId: true, brokerId: true, // chỉ dùng nội bộ để tìm SĐT/ngân hàng, KHÔNG trả ra ngoài
-  property: { select: { name: true, facility: { select: { name: true } }, address: true, googleMapsUrl: true, checkinGuide: true, houseRules: true, caretakerPhone: true, voucherConfig: true } },
+  property: { select: { name: true, facility: { select: { name: true } }, address: true, googleMapsUrl: true, checkinGuide: true, houseRules: true, caretakerPhone: true, externalHostPhone: true, voucherConfig: true } },
   rooms: { select: { room: { select: { name: true } } } },
   addons: { select: { serviceName: true, quantity: true, guestPrice: true } }, // KHÔNG select netPrice
   // Khách trả (vào) và hoàn tiền cho khách (ra); chỉ giao dịch đã xác nhận
@@ -171,7 +171,7 @@ async function build(b: Loaded): Promise<VoucherData> {
     checkinGuide: b.property.checkinGuide,
     houseRules: b.property.houseRules,
     caretakerPhone: b.property.caretakerPhone,
-    supportPhone: who?.phone ?? null,
+    supportPhone: (!b.brokerId && b.property.externalHostPhone) || (who?.phone ?? null),
     supportLabel: b.brokerId ? "Người đặt phòng (CTV)" : "Chủ nhà",
     hasQr: !!(who?.bankId && who.bankAccountNo) && c.remaining > 0 && b.status !== "CANCELLED",
     config: cfg,
