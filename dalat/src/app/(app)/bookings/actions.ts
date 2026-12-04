@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireUser } from "@/lib/session";
+import { createTransaction } from "@/lib/booking-finance";
 import { BookingError, createGroupBooking, editBooking, markCleaned, transitionBooking, transitionGroup, type Transition } from "@/lib/bookings";
 import { accessOnProperty } from "@/lib/staff";
 import { prisma } from "@/lib/db";
@@ -36,6 +37,8 @@ const groupSchema = z.object({
   guestNote: optText,
   checkInTime: z.string().regex(TIME, "Giờ nhận phòng không hợp lệ").optional().catch(undefined),
   checkOutTime: z.string().regex(TIME, "Giờ trả phòng không hợp lệ").optional().catch(undefined),
+  /** Khách đã cọc cho chính người tạo booking */
+  deposit: optMoney,
 });
 
 /** Booking ghép nhiều căn cho một khách. */
@@ -51,6 +54,8 @@ export async function createGroupBookingAction(_: FormState, fd: FormData): Prom
   const checkIn = parseDateOnly(v.checkIn);
   const checkOut = parseDateOnly(v.checkOut);
   if (!checkIn || !checkOut) return { error: "Ngày không hợp lệ" };
+  const prices = v.items.map((it) => it.guestTotalPrice);
+  if (v.deposit && prices.every((p) => p !== undefined) && v.deposit > prices.reduce((s, p) => s + p!, 0)) return { error: "Tiền cọc lớn hơn tổng tiền booking" };
 
   let bookings;
   try {
@@ -63,6 +68,17 @@ export async function createGroupBookingAction(_: FormState, fd: FormData): Prom
     if (e instanceof BookingError) return { error: e.message };
     console.error(e);
     return { error: "Không tạo được booking, thử lại" };
+  }
+
+  // Tiền cọc là một giao dịch "khách trả cho tôi" bình thường, xem ở mục Thu tiền, cọc
+  let depositFailed = false;
+  if (v.deposit) {
+    try {
+      await createTransaction(user.id, bookings[0].id, { direction: v.as === "HOST" ? "GUEST>HOST" : "GUEST>BROKER", txType: "DEPOSIT", amount: v.deposit });
+    } catch (e) {
+      console.error(e);
+      depositFailed = true; // booking đã tạo: không tạo lại, báo để ghi cọc tay
+    }
   }
 
   for (const b of bookings) {
@@ -80,7 +96,7 @@ export async function createGroupBookingAction(_: FormState, fd: FormData): Prom
   }
   revalidatePath("/host/calendar");
   revalidatePath("/broker/bookings");
-  redirect(`/${v.as === "HOST" ? "host" : "broker"}/bookings/${bookings[0].id}`);
+  redirect(`/${v.as === "HOST" ? "host" : "broker"}/bookings/${bookings[0].id}${depositFailed ? "?coc=loi" : ""}`);
 }
 
 export async function transitionAction(bookingId: string, action: Transition): Promise<{ error?: string }> {

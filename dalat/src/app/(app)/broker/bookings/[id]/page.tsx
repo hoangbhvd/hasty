@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireUser } from "@/lib/session";
 import { BookingDetail } from "@/components/booking-detail";
+import { DepositFailed } from "@/components/deposit-failed";
 import { getBookingForParty } from "@/lib/booking-finance";
 import { coHostBookingView } from "@/lib/staff-booking";
 import { BookingActions } from "@/components/booking-actions";
@@ -13,11 +14,12 @@ function Row({ k, val }: { k: string; val: React.ReactNode }) {
   return <div className="flex justify-between gap-3 py-1"><dt>{k}</dt><dd className="money-num text-right font-semibold">{val}</dd></div>;
 }
 
-export default async function Page({ params }: { params: Promise<{ id: string }> }) {
+export default async function Page({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ coc?: string }> }) {
   const { id } = await params;
+  const { coc } = await searchParams;
   const user = await requireUser();
   if (!/^[0-9a-f-]{36}$/.test(id)) notFound();
-  if (await getBookingForParty(user.id, id)) return <BookingDetail userId={user.id} bookingId={id} viewer="BROKER" />;
+  if (await getBookingForParty(user.id, id)) return <>{coc === "loi" && <DepositFailed />}<BookingDetail userId={user.id} bookingId={id} viewer="BROKER" /></>;
 
   // Không phải booking của mình: chỉ Co-host của căn mới xem được
   const v = await coHostBookingView(user.id, id);

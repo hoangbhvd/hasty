@@ -93,8 +93,10 @@ function Details({ as, checkIn, checkOut, defaultTimes, intent, chosen, properti
     : null;
   const price = useNightlyPrices(checkIn, checkOut, netNightly ?? []);
   const [hostNet, setHostNet] = useState(net === null ? "" : String(net));
+  const [deposit, setDeposit] = useState("");
   const nets = chosen.map((c) => c.net);
   const total = price.total === "" ? null : Math.round(Number(price.total));
+  const due = total ?? net; // CTV bỏ trống giá bán thì lấy giá Net
   const guest = total === null ? null : splitTotal(total, nets);
   const nightly = guest && price.csv ? splitNightly(price.csv.split(",").map(Number), guest) : null;
   const hostNets = external && hostNet !== "" ? splitTotal(Math.round(Number(hostNet)), nets) : null;
@@ -129,6 +131,10 @@ function Details({ as, checkIn, checkOut, defaultTimes, intent, chosen, properti
         </div>
         <Field label={as === "HOST" ? "Tổng tiền khách (đ)" : "Giá bán cho khách (đ)"} htmlFor="total" hint={as === "BROKER" ? "Chênh lệch so với giá Net là hoa hồng của bạn" : undefined}>
           <Input id="total" type="number" min="0" step="1" inputMode="numeric" value={price.total} onChange={(e) => price.setTotal(e.target.value)} className="h-11 text-base" required={as === "HOST" || external || net === null} />
+        </Field>
+        <Field label={`Tiền cọc cho ${as === "HOST" ? "chủ nhà" : "CTV"} (đ)`} htmlFor="deposit"
+          hint={deposit && due !== null ? `Còn lại: ${formatVnd(Math.max(due - Number(deposit), 0))}` : "Khách đã cọc cho bạn; chưa cọc thì để trống"}>
+          <Input id="deposit" name="deposit" type="number" min="0" max={due ?? undefined} step="1" inputMode="numeric" value={deposit} onChange={(e) => setDeposit(e.target.value)} className="h-11 text-base" />
         </Field>
         {external && (
           <Field label="Giá chủ thu về - Net (đ)" htmlFor="netTotal"><Input id="netTotal" type="number" min="0" step="1" inputMode="numeric" value={hostNet} onChange={(e) => setHostNet(e.target.value)} className="h-11 text-base" required /></Field>
