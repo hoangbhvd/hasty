@@ -3,8 +3,8 @@ import "dotenv/config";
 import { test, after, before } from "node:test";
 import assert from "node:assert/strict";
 import { prisma } from "./db";
-import { createBooking } from "./bookings";
-import { addAddon, bookingLedger, createTransaction, decideTransaction, deleteAddon, directionsFor, FinanceError, getBookingForParty, setExtraFees } from "./booking-finance";
+import { createBooking, transitionBooking } from "./bookings";
+import { addAddon, bookingLedger, createTransaction, decideTransaction, deleteAddon, deleteTransaction, updateTransaction, directionsFor, FinanceError, getBookingForParty, setExtraFees } from "./booking-finance";
 import { getVoucherData, getVoucherQrUrl } from "./voucher";
 
 const d = (s: string) => new Date(`${s}T00:00:00Z`);
@@ -135,6 +135,35 @@ test("voucher: mẫu phiếu thuộc cơ sở, mọi căn trong cơ sở dùng c
     assert.equal(v.config.branding.brand_name, "Chung");
     assert.equal(v.config.stay_times.checkin_time, "15:30");
   }
+});
+
+test("tự ghi: khách cọc CTV → CTV gửi chủ phần vượt hoa hồng; check-in ghi nốt; sửa/xoá được", async () => {
+  const b = await createBooking({ actorId: brokerId, as: "BROKER", propertyId: hostedProp, mode: "CONFIRM", bookingType: "WHOLE_UNIT", roomIds: [], checkIn: d("2041-08-01"), checkOut: d("2041-08-02"), guestName: "K", guestCount: 1, guestTotalPrice: GUEST });
+  const commission = GUEST - Number(b.hostNetPrice);
+  const rows = () => prisma.transaction.findMany({ where: { bookingId: b.id }, orderBy: { createdAt: "asc" } });
+  const to = async () => (await rows()).filter((t) => t.payerRole === "BROKER" && t.receiverRole === "HOST");
+
+  await createTransaction(brokerId, b.id, { direction: "GUEST>BROKER", txType: "DEPOSIT", amount: commission - 1000 });
+  assert.equal((await to()).length, 0); // chưa vượt hoa hồng
+  await createTransaction(brokerId, b.id, { direction: "GUEST>BROKER", txType: "DEPOSIT", amount: 3000 });
+  assert.deepEqual((await to()).map((t) => [Number(t.amount), t.status]), [[2000, "PENDING_CONFIRM"]]);
+
+  await transitionBooking(brokerId, b.id, "CHECK_IN");
+  const rest = GUEST - commission - 2000;
+  assert.equal((await rows()).filter((t) => t.payerRole === "GUEST").reduce((s, t) => s + Number(t.amount), 0), GUEST);
+  assert.deepEqual((await to()).map((t) => Number(t.amount)), [2000, rest]); // chủ nhận đúng Net
+
+  const forward = (await to())[0];
+  await updateTransaction(brokerId, forward.id, 1500);
+  assert.equal(Number((await to())[0].amount), 1500);
+  await decideTransaction(hostId, forward.id, "CONFIRM");
+  await rejects(updateTransaction(brokerId, forward.id, 1)); // đã xác nhận: CTV không sửa được
+  await rejects(deleteTransaction(brokerId, forward.id));
+  await rejects(updateTransaction(strangerId, forward.id, 1));
+  await updateTransaction(hostId, forward.id, 1800);
+  assert.equal((await to())[0].status, "CONFIRMED");
+  await deleteTransaction(hostId, forward.id);
+  assert.equal((await to()).length, 1);
 });
 
 // ───────────────────────── GIAO DỊCH ─────────────────────────

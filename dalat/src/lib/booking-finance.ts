@@ -116,9 +116,10 @@ const ALLOWED: Record<TxType, Direction[]> = {
   REFUND: ["HOST>BROKER", "BROKER>HOST", "HOST>GUEST", "BROKER>GUEST"],
 };
 
-/** Các hướng chuyển tiền hợp lệ của 1 booking (phụ thuộc có Host/Broker hay không). */
-export function directionsFor(hasHost: boolean, hasBroker: boolean): Direction[] {
+/** Các hướng chuyển tiền hợp lệ của 1 booking (phụ thuộc có Host/Broker hay không). Homestay ngoài app: CTV vẫn ghi được tiền gửi chủ nhà. */
+export function directionsFor(hasHost: boolean, hasBroker: boolean, external = false): Direction[] {
   return (Object.keys(DIRECTIONS) as Direction[]).filter((d) => {
+    if (external && hasBroker && d === "BROKER>HOST") return true;
     const { payer, receiver } = DIRECTIONS[d];
     const need = (r: string) => (r === "HOST" ? hasHost : r === "BROKER" ? hasBroker : true);
     return need(payer) && need(receiver);
@@ -127,69 +128,217 @@ export function directionsFor(hasHost: boolean, hasBroker: boolean): Direction[]
 
 export type TxInput = { direction: Direction; txType: TxType; amount: number; billImageUrl?: string | null };
 
-export async function createTransaction(userId: string, bookingId: string, i: TxInput) {
-  const { booking, external } = await mustParty(userId, bookingId);
-  const dir = DIRECTIONS[i.direction];
-  if (!dir || !ALLOWED[i.txType]?.includes(i.direction)) throw new FinanceError("Loại giao dịch và hướng chuyển tiền không khớp");
-  if (!directionsFor(!!booking.hostId, !!booking.brokerId).includes(i.direction)) throw new FinanceError("Booking này không có bên nhận/chuyển tiền đó");
-  const amount = money(i.amount, "Số tiền", 1);
+type Member = Prisma.BookingGetPayload<{ include: { addons: true; transactions: true } }>;
+type Dir = (typeof DIRECTIONS)[Direction];
+const open = (t: { status: string }) => t.status !== "REJECTED";
+/** Tổng các giao dịch chưa bị từ chối vào/ra một vai. */
+const flow = (rows: Member["transactions"], role: ReceiverRole) =>
+  rows.filter(open).reduce((s, t) => s + (t.receiverRole === role ? Number(t.amount) : t.payerRole === role ? -Number(t.amount) : 0), 0);
 
-  // Bên xác nhận: người nhận tiền; riêng hoàn tiền cho khách thì là bên TRẢ (khách không dùng app)
+/** Chia một khoản cho các căn của booking theo phần còn thiếu (hoàn tiền: theo phần đã thu). */
+function splitAmong(members: Member[], dir: Dir, amount: number) {
+  let caps: number[];
+  if (dir.receiver === "GUEST") {
+    const rows = members.flatMap((m) => m.transactions).filter(open);
+    const paid = rows.filter((r) => r.status === "CONFIRMED" && r.payerRole === "GUEST").reduce((s, r) => s + Number(r.amount), 0);
+    const refunded = rows.filter((r) => r.receiverRole === "GUEST").reduce((s, r) => s + Number(r.amount), 0); // cả đã xác nhận lẫn đang chờ
+    if (amount > paid - refunded) {
+      throw new FinanceError(paid - refunded <= 0
+        ? "Khách chưa có khoản thanh toán nào còn có thể hoàn"
+        : `Chỉ có thể hoàn tối đa ${formatVnd(paid - refunded)} (khách đã trả ${formatVnd(paid)}, đã/đang hoàn ${formatVnd(refunded)})`);
+    }
+    caps = members.map((m) => m.transactions.filter(open).reduce((s, t) => s + (t.receiverRole === "GUEST" ? -Number(t.amount) : t.payerRole === "GUEST" && t.status === "CONFIRMED" ? Number(t.amount) : 0), 0));
+  } else {
+    caps = members.map((m) => {
+      if (m.status === "CANCELLED" && members.some((x) => x.status !== "CANCELLED")) return 0;
+      const addons = (k: "guestPrice" | "netPrice") => m.addons.reduce((s, a) => s + a.quantity * Number(a[k]), 0);
+      const toHost = dir.payer === "BROKER" && dir.receiver === "HOST";
+      const due = Number(toHost ? m.hostNetPrice : m.guestTotalPrice) + Number(m.extraFees) + addons(toHost ? "netPrice" : "guestPrice");
+      const done = m.transactions.filter((t) => open(t) && t.payerRole === dir.payer && t.receiverRole === dir.receiver).reduce((s, t) => s + Number(t.amount), 0);
+      return due - done;
+    });
+  }
+  return allocate(amount, caps).map((x, k) => ({ id: members[k].id, amount: x })).filter((p) => p.amount > 0);
+}
+
+/** Khoá các dòng booking (theo thứ tự id) để 2 lần ghi đồng thời không cùng tính trên số cũ. */
+async function lockMembers(db: Prisma.TransactionClient, ids: string[]) {
+  for (const id of [...ids].sort()) await db.$queryRaw`SELECT id FROM bookings WHERE id = ${id}::uuid FOR UPDATE`;
+  return db.booking.findMany({ where: { id: { in: ids } }, include: { addons: true, transactions: true }, orderBy: { bookingCode: "asc" } });
+}
+
+type TxBooking = { id: string; hostId: string | null; brokerId: string | null; bookingCode: string };
+type RecordInput = {
+  booking: TxBooking; ids: string[]; direction: Direction; txType: TxType; billImageUrl?: string | null;
+  autoConfirm: boolean; auto?: boolean; actorId: string;
+  /** tính sau khi đã khoá; ≤ 0 thì không ghi */
+  amountOf: (members: Member[]) => number;
+};
+
+/** Ghi một khoản tiền cho booking (chia ra các căn), kèm tin hệ thống, thẻ trong chat và thông báo bên duyệt. */
+async function record(r: RecordInput) {
+  const dir = DIRECTIONS[r.direction];
+  const { booking, autoConfirm } = r;
   const confirmer = confirmerRole({ payerRole: dir.payer, receiverRole: dir.receiver })!;
   const confirmerUserId = confirmer === "HOST" ? booking.hostId : booking.brokerId;
-  // Tự xác nhận khi chính bên xác nhận ghi nhận, hoặc căn ngoài app (Broker tự quản — mục 4.4)
-  const autoConfirm = external || confirmerUserId === userId;
-  // Booking nhiều căn: thu một lần, chia cho từng căn theo phần còn thiếu
-  const ids = (await groupMembers(userId, booking)).map((m) => m.id);
-
-  const made = await prisma.$transaction(async (db) => {
-    // Khoá các dòng booking (theo thứ tự id) để 2 lần ghi đồng thời không cùng tính trên số cũ
-    for (const id of [...ids].sort()) await db.$queryRaw`SELECT id FROM bookings WHERE id = ${id}::uuid FOR UPDATE`;
-    const members = await db.booking.findMany({ where: { id: { in: ids } }, include: { addons: true, transactions: true }, orderBy: { bookingCode: "asc" } });
-    const open = (t: { status: string }) => t.status !== "REJECTED";
-    let caps: number[];
-    if (dir.receiver === "GUEST") {
-      const rows = members.flatMap((m) => m.transactions).filter(open);
-      const paid = rows.filter((r) => r.status === "CONFIRMED" && r.payerRole === "GUEST").reduce((s, r) => s + Number(r.amount), 0);
-      const refunded = rows.filter((r) => r.receiverRole === "GUEST").reduce((s, r) => s + Number(r.amount), 0); // cả đã xác nhận lẫn đang chờ
-      if (amount > paid - refunded) {
-        throw new FinanceError(paid - refunded <= 0
-          ? "Khách chưa có khoản thanh toán nào còn có thể hoàn"
-          : `Chỉ có thể hoàn tối đa ${formatVnd(paid - refunded)} (khách đã trả ${formatVnd(paid)}, đã/đang hoàn ${formatVnd(refunded)})`);
-      }
-      caps = members.map((m) => m.transactions.filter(open).reduce((s, t) => s + (t.receiverRole === "GUEST" ? -Number(t.amount) : t.payerRole === "GUEST" && t.status === "CONFIRMED" ? Number(t.amount) : 0), 0));
-    } else {
-      caps = members.map((m) => {
-        if (m.status === "CANCELLED" && members.some((x) => x.status !== "CANCELLED")) return 0;
-        const due = Number(m.guestTotalPrice) + Number(m.extraFees) + m.addons.reduce((s, a) => s + a.quantity * Number(a.guestPrice), 0);
-        const done = m.transactions.filter((t) => open(t) && t.payerRole === dir.payer && t.receiverRole === dir.receiver).reduce((s, t) => s + Number(t.amount), 0);
-        return due - done;
-      });
-    }
-    const parts = allocate(amount, caps).map((x, k) => ({ id: members[k].id, amount: x })).filter((p) => p.amount > 0);
+  const done = await prisma.$transaction(async (db) => {
+    const members = await lockMembers(db, r.ids);
+    const amount = r.amountOf(members);
+    if (amount <= 0) return null;
+    const parts = splitAmong(members, dir, amount);
     const groupTxId = parts.length > 1 ? randomUUID() : null;
-    const out = [];
+    const made = [];
     for (const p of parts) {
-      out.push(await db.transaction.create({
+      made.push(await db.transaction.create({
         data: {
-          bookingId: p.id, groupTxId, payerRole: dir.payer, receiverRole: dir.receiver, amount: p.amount, txType: i.txType,
-          billImageUrl: i.billImageUrl ?? null,
+          bookingId: p.id, groupTxId, payerRole: dir.payer, receiverRole: dir.receiver, amount: p.amount, txType: r.txType,
+          billImageUrl: r.billImageUrl ?? null,
           status: autoConfirm ? "CONFIRMED" : "PENDING_CONFIRM",
           confirmedAt: autoConfirm ? new Date() : null,
         },
       }));
     }
-    await postSystemMessage(db, bookingId, autoConfirm
-      ? `Đã ghi nhận giao dịch ${formatVnd(amount)} (${i.txType}).`
-      : `Có giao dịch ${formatVnd(amount)} (${i.txType}) đang chờ ${confirmer === "HOST" ? "chủ nhà" : "CTV"} xác nhận.`);
-    return out;
+    const what = `${r.auto ? "Tự ghi: " : ""}${ROUTE[r.direction]} ${formatVnd(amount)}`;
+    await postSystemMessage(db, booking.id, autoConfirm
+      ? `Đã ghi nhận giao dịch ${what} (${r.txType}).`
+      : `Có giao dịch ${what} (${r.txType}) đang chờ ${confirmer === "HOST" ? "chủ nhà" : "CTV"} xác nhận.`);
+    return { made, amount };
   }, { timeout: 15_000 });
-  const tx = made.find((t) => t.bookingId === bookingId) ?? made[0];
+  if (!done) return null;
+  const { made, amount } = done;
+  const tx = made.find((t) => t.bookingId === booking.id) ?? made[0];
   // Thẻ bill trong chat của booking (trạng thái hiển thị lấy từ DB nên tự cập nhật khi duyệt)
   const card = await postCard(prisma, tx.bookingId, "ACTION_BILL_UPLOAD", `Giao dịch ${formatVnd(amount)}`, { transactionId: tx.id, bookingId: tx.bookingId, bookingCode: booking.bookingCode });
   if (card) await emitToUsers([booking.hostId, booking.brokerId], "chat:update", { conversationId: card.conv.id });
-  if (!autoConfirm) await notifyUsers([confirmerUserId], `Giao dịch ${formatVnd(amount)} chờ bạn xác nhận — booking ${booking.bookingCode}`, `/${confirmer === "HOST" ? "host" : "broker"}/bookings/${bookingId}`);
+  if (!autoConfirm && confirmerUserId !== r.actorId) await notifyUsers([confirmerUserId], `Giao dịch ${formatVnd(amount)} chờ bạn xác nhận — booking ${booking.bookingCode}`, `/${confirmer === "HOST" ? "host" : "broker"}/bookings/${booking.id}`);
   return { ...tx, amount, parts: made.length };
+}
+
+export async function createTransaction(userId: string, bookingId: string, i: TxInput) {
+  const { booking, external } = await mustParty(userId, bookingId);
+  const dir = DIRECTIONS[i.direction];
+  if (!dir || !ALLOWED[i.txType]?.includes(i.direction)) throw new FinanceError("Loại giao dịch và hướng chuyển tiền không khớp");
+  if (!directionsFor(!!booking.hostId, !!booking.brokerId, external).includes(i.direction)) throw new FinanceError("Booking này không có bên nhận/chuyển tiền đó");
+  const amount = money(i.amount, "Số tiền", 1);
+
+  // Bên xác nhận: người nhận tiền; riêng hoàn tiền cho khách thì là bên TRẢ (khách không dùng app)
+  const confirmer = confirmerRole({ payerRole: dir.payer, receiverRole: dir.receiver })!;
+  // Tự xác nhận khi chính bên xác nhận ghi nhận, hoặc căn ngoài app (Broker tự quản — mục 4.4)
+  const autoConfirm = external || (confirmer === "HOST" ? booking.hostId : booking.brokerId) === userId;
+  // Booking nhiều căn: thu một lần, chia cho từng căn theo phần còn thiếu
+  const ids = (await groupMembers(userId, booking)).map((m) => m.id);
+  const made = (await record({ booking, ids, direction: i.direction, txType: i.txType, billImageUrl: i.billImageUrl, autoConfirm, actorId: userId, amountOf: () => amount }))!;
+  if (i.direction === "GUEST>BROKER" && autoConfirm) await forwardToHost(booking.id, userId, i.txType).catch((e) => console.error("forwardToHost", e));
+  return made;
+}
+
+// ───────── Tự ghi dòng tiền qua CTV ─────────
+const ROUTE: Record<Direction, string> = {
+  "GUEST>BROKER": "Khách → CTV", "GUEST>HOST": "Khách → Chủ nhà", "BROKER>HOST": "CTV → Chủ nhà", "HOST>BROKER": "Chủ nhà → CTV",
+  "HOST>GUEST": "Chủ nhà → Khách", "BROKER>GUEST": "CTV → Khách",
+};
+
+/** Booking có CTV (cả homestay ngoài app) và các dòng cùng đơn. */
+async function brokerBooking(bookingId: string) {
+  const booking = await prisma.booking.findUnique({ where: { id: bookingId }, include: { property: { select: { sourceType: true } } } });
+  if (!booking?.brokerId || booking.status === "CANCELLED" || booking.status === "HOLDING") return null;
+  const external = booking.property.sourceType === "BROKER_EXTERNAL";
+  const ids = booking.groupId
+    ? (await prisma.booking.findMany({ where: { groupId: booking.groupId, brokerId: booking.brokerId }, select: { id: true } })).map((m) => m.id)
+    : [booking.id];
+  return { booking, external, ids };
+}
+
+/** CTV giữ lại hoa hồng; phần tiền khách vượt hoa hồng được ghi "CTV → Chủ nhà" (chủ nhà xác nhận khi nhận được). */
+export async function forwardToHost(bookingId: string, actorId: string, txType: TxType) {
+  const l = await brokerBooking(bookingId);
+  if (!l) return null;
+  return record({
+    booking: l.booking, ids: l.ids, direction: "BROKER>HOST", txType, actorId, auto: true,
+    autoConfirm: l.external, // chủ ngoài app không dùng app để xác nhận
+    amountOf: (members) => {
+      const all = members.flatMap((m) => m.transactions);
+      const g = groupLedger(members);
+      return Math.min(flow(all, "BROKER") - g.commission, g.hostEntitled - flow(all, "HOST"));
+    },
+  });
+}
+
+/** Check-in booking qua CTV: phần khách còn nợ được ghi "Khách → CTV", rồi "CTV → Chủ nhà". */
+async function recordCheckIn(bookingId: string, actorId: string) {
+  const l = await brokerBooking(bookingId);
+  if (!l) return;
+  await record({
+    booking: l.booking, ids: l.ids, direction: "GUEST>BROKER", txType: "BALANCE", actorId, auto: true,
+    autoConfirm: l.external || l.booking.brokerId === actorId,
+    amountOf: (members) => groupLedger(members).guestPayable + flow(members.flatMap((m) => m.transactions), "GUEST"),
+  });
+  await forwardToHost(bookingId, actorId, "BALANCE");
+}
+
+/** Gọi sau khi đổi trạng thái booking. Lỗi ghi tiền không làm hỏng thao tác đã xong. */
+export async function autoMoney(bookingId: string, actorId: string, action: "CONFIRM" | "CHECK_IN" | "CHECK_OUT" | "CANCEL") {
+  try {
+    if (action === "CONFIRM") await forwardToHost(bookingId, actorId, "DEPOSIT"); // cọc lúc giữ phòng
+    if (action === "CHECK_IN") await recordCheckIn(bookingId, actorId);
+  } catch (e) {
+    console.error("autoMoney", e);
+  }
+}
+
+// ───────── Sửa / xoá giao dịch ─────────
+/** Giao dịch đã xác nhận chỉ bên xác nhận (hoặc CTV với homestay ngoài) được sửa/xoá; chưa xác nhận thì cả hai bên. */
+export function canChangeTx(t: { status: string; payerRole: PayerRole; receiverRole: ReceiverRole }, viewer: PartyRole, external: boolean) {
+  return t.status !== "CONFIRMED" || external || confirmerRole(t) === viewer;
+}
+
+async function mustChange(userId: string, txId: string) {
+  const tx = await prisma.transaction.findUnique({ where: { id: txId } });
+  if (!tx) throw new FinanceError("Không tìm thấy giao dịch");
+  const l = await mustParty(userId, tx.bookingId);
+  if (!canChangeTx(tx, l.role, l.external)) throw new FinanceError("Giao dịch đã xác nhận: chỉ bên xác nhận mới sửa hoặc xoá được");
+  const ids = (await groupMembers(userId, l.booking)).map((m) => m.id);
+  return { ...l, tx, ids, same: tx.groupTxId ? { groupTxId: tx.groupTxId } : { id: tx.id } };
+}
+
+export async function updateTransaction(userId: string, txId: string, value: number) {
+  const { booking, role, external, tx, ids } = await mustChange(userId, txId);
+  const amount = money(value, "Số tiền", 1);
+  const confirmer = confirmerRole(tx)!;
+  const confirmed = external || confirmer === role; // bên kia sửa thì phải được xác nhận lại
+  const status = confirmed ? ("CONFIRMED" as const) : ("PENDING_CONFIRM" as const);
+  await prisma.$transaction(async (db) => {
+    const members = await lockMembers(db, ids);
+    const old = members.flatMap((m) => m.transactions).filter((t) => (tx.groupTxId ? t.groupTxId === tx.groupTxId : t.id === tx.id));
+    if (!old.length || old.some((t) => !canChangeTx(t, role, external))) throw new FinanceError("Giao dịch vừa thay đổi, tải lại trang");
+    const gone = new Set(old.map((t) => t.id));
+    const rest = members.map((m) => ({ ...m, transactions: m.transactions.filter((t) => !gone.has(t.id)) }));
+    const parts = splitAmong(rest, { payer: tx.payerRole, receiver: tx.receiverRole }, amount);
+    const groupTxId = parts.length > 1 ? (tx.groupTxId ?? randomUUID()) : null;
+    const data = (n: number) => ({ amount: n, groupTxId, status, confirmedAt: confirmed ? new Date() : null });
+    for (const t of old) {
+      const part = parts.find((p) => p.id === t.bookingId);
+      if (part) await db.transaction.update({ where: { id: t.id }, data: data(part.amount) });
+      else await db.transaction.delete({ where: { id: t.id } });
+    }
+    for (const p of parts.filter((p) => !old.some((t) => t.bookingId === p.id))) {
+      await db.transaction.create({ data: { ...data(p.amount), bookingId: p.id, payerRole: tx.payerRole, receiverRole: tx.receiverRole, txType: tx.txType, billImageUrl: tx.billImageUrl, createdAt: tx.createdAt } });
+    }
+    const before = old.reduce((s, t) => s + Number(t.amount), 0);
+    await postSystemMessage(db, booking.id, `Đã sửa giao dịch ${ROUTE[`${tx.payerRole}>${tx.receiverRole}` as Direction]}: ${formatVnd(before)} → ${formatVnd(amount)}.`);
+  }, { timeout: 15_000 });
+  if (!confirmed) await notifyUsers([confirmer === "HOST" ? booking.hostId : booking.brokerId], `Giao dịch ${formatVnd(amount)} vừa sửa, chờ bạn xác nhận — booking ${booking.bookingCode}`, `/${confirmer === "HOST" ? "host" : "broker"}/bookings/${booking.id}`);
+  return booking.id;
+}
+
+export async function deleteTransaction(userId: string, txId: string) {
+  const { booking, role, tx, same } = await mustChange(userId, txId);
+  const amount = Number((await prisma.transaction.aggregate({ where: same, _sum: { amount: true } }))._sum.amount);
+  // đã xác nhận trong lúc chờ thì không xoá nhầm
+  const r = await prisma.transaction.deleteMany({ where: { ...same, status: tx.status } });
+  if (r.count === 0) throw new FinanceError("Giao dịch vừa thay đổi, tải lại trang");
+  await postSystemMessage(prisma, booking.id, `${role === "HOST" ? "Chủ nhà" : "CTV"} đã xoá giao dịch ${ROUTE[`${tx.payerRole}>${tx.receiverRole}` as Direction]} ${formatVnd(amount)}.`);
+  return booking.id;
 }
 
 /** Bên xác nhận (nhận tiền; hoặc bên trả tiền nếu là hoàn tiền cho khách) duyệt hoặc từ chối giao dịch đang chờ. */
@@ -219,6 +368,7 @@ export async function decideTransaction(userId: string, txId: string, decision: 
     ? (role === "HOST" ? tx.booking.brokerId : tx.booking.hostId)
     : tx.payerRole === "HOST" ? tx.booking.hostId : tx.payerRole === "BROKER" ? tx.booking.brokerId : null;
   await notifyUsers([other], `Giao dịch ${formatVnd(amount)} booking ${tx.booking.bookingCode} đã ${decision === "CONFIRM" ? "được xác nhận" : "bị từ chối"}`);
+  if (decision === "CONFIRM" && tx.payerRole === "GUEST" && tx.receiverRole === "BROKER") await forwardToHost(tx.booking.id, userId, tx.txType).catch((e) => console.error("forwardToHost", e));
   return tx.booking.id;
 }
 

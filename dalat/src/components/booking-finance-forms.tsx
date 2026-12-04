@@ -7,7 +7,7 @@ import { ActionButton } from "@/components/action-button";
 import { Field, Select } from "@/components/form-fields";
 import { useSafeForm } from "@/lib/use-safe-form";
 import {
-  addAddonAction, createTransactionAction, decideTransactionAction, deleteAddonAction, setExtraFeesAction,
+  addAddonAction, createTransactionAction, decideTransactionAction, deleteAddonAction, deleteTransactionAction, setExtraFeesAction, updateTransactionAction,
 } from "@/app/(app)/bookings/finance-actions";
 
 const err = (m?: string) => m && <p role="alert" className="text-sm font-medium text-red-700">{m}</p>;
@@ -113,5 +113,20 @@ export function TxDecision({ bookingId, txId }: { bookingId: string; txId: strin
       <ActionButton action={() => decideTransactionAction(bookingId, txId, "CONFIRM")} className="bg-secondary">Xác nhận đã nhận</ActionButton>
       <ActionButton action={() => decideTransactionAction(bookingId, txId, "REJECT")} confirm="Từ chối giao dịch này?" className="bg-destructive">Từ chối</ActionButton>
     </div>
+  );
+}
+
+export function TxEdit({ bookingId, txId, amount }: { bookingId: string; txId: string; amount: number }) {
+  const { state, disabled, pending, ref, onSubmit } = useSafeForm(updateTransactionAction.bind(null, bookingId, txId));
+  return (
+    <details>
+      <summary className="cursor-pointer text-sm font-medium underline">Sửa / xoá</summary>
+      <form ref={ref} onSubmit={onSubmit} className="mt-2 flex flex-wrap items-end gap-2">
+        <Field label="Số tiền (đ)" htmlFor={`amount-${txId}`}><Input id={`amount-${txId}`} name="amount" type="number" min="1" step="1" inputMode="numeric" defaultValue={amount} key={amount} className="h-11 text-base" required /></Field>
+        <Button type="submit" className="h-11" disabled={disabled}>{pending ? "Đang lưu…" : "Lưu"}</Button>
+        <ActionButton action={() => deleteTransactionAction(bookingId, txId)} confirm="Xoá giao dịch này?" className="bg-destructive">Xoá</ActionButton>
+      </form>
+      {err(state?.error)}
+    </details>
   );
 }

@@ -6,6 +6,7 @@ import { Prisma } from "@/generated/prisma/client";
 import { occupyingWhere, roomsAvailable, wholeUnitAvailable, type OccupyingBooking } from "@/lib/availability";
 import { nightsBetween, quote, type SpecialRow, type Tier } from "@/lib/pricing";
 import { postSystemMessage } from "@/lib/booking-chat";
+import { autoMoney } from "@/lib/booking-finance";
 import { todayVn } from "@/lib/format";
 
 export class BookingError extends Error {}
@@ -306,7 +307,9 @@ async function transitionInTx(tx: Prisma.TransactionClient, actorId: string, boo
 }
 
 export async function transitionBooking(actorId: string, bookingId: string, action: Transition) {
-  return prisma.$transaction((tx) => transitionInTx(tx, actorId, bookingId, action));
+  const b = await prisma.$transaction((tx) => transitionInTx(tx, actorId, bookingId, action));
+  await autoMoney(b.id, actorId, action);
+  return b;
 }
 
 /** Trạng thái nào thì áp dụng được thao tác (dùng cho thao tác cả đơn ghép). */
@@ -316,7 +319,7 @@ export const APPLIES: Record<Transition, string[]> = {
 
 /** Xác nhận / huỷ / check-in / check-out cả đơn ghép: mọi booking phù hợp trong đơn mà người dùng là một bên; tất cả hoặc không gì cả. */
 export async function transitionGroup(actorId: string, bookingId: string, action: Transition) {
-  return prisma.$transaction(async (tx) => {
+  const list = await prisma.$transaction(async (tx) => {
     const b = await tx.booking.findUnique({ where: { id: bookingId }, select: { groupId: true } });
     if (!b?.groupId) throw new BookingError("Không tìm thấy đơn ghép");
     const members = (await tx.booking.findMany({
@@ -330,6 +333,8 @@ export async function transitionGroup(actorId: string, bookingId: string, action
     for (const m of members) out.push(await transitionInTx(tx, actorId, m.id, action));
     return out;
   }, { timeout: 15_000 });
+  await autoMoney(list[0].id, actorId, action); // tiền tính chung cả đơn
+  return list;
 }
 
 /** "Đã dọn phòng" sau check-out: chủ nhà, Co-host hoặc Quản gia được giao căn. */

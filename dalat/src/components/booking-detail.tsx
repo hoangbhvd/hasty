@@ -8,11 +8,11 @@ import { isVoucherExpired } from "@/lib/voucher-link";
 import { VoucherLinkPanel } from "@/components/voucher-link-panel";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { getBookingForParty, groupLedger, groupMembers, directionsFor, type PartyRole } from "@/lib/booking-finance";
+import { getBookingForParty, groupLedger, groupMembers, directionsFor, canChangeTx, type PartyRole } from "@/lib/booking-finance";
 import { BookingActions, GroupActions } from "@/components/booking-actions";
 import { Badge, BOOKING_TONE, type BadgeTone } from "@/components/ui/badge";
 import { STATUS_LABEL } from "@/components/booking-list";
-import { AddonForm, DeleteAddonButton, ExtraFeeForm, TransactionForm, TxDecision } from "@/components/booking-finance-forms";
+import { AddonForm, DeleteAddonButton, ExtraFeeForm, TransactionForm, TxDecision, TxEdit } from "@/components/booking-finance-forms";
 import { formatDateTimeVi, formatDateVi, formatVnd, guestsText } from "@/lib/format";
 import { r2Configured } from "@/lib/r2";
 import { confirmerRole } from "@/lib/tx-roles";
@@ -74,7 +74,7 @@ export async function BookingDetail({ userId, bookingId, viewer }: { userId: str
   const hasBoth = !!b.hostId && !!b.brokerId;
   const negotiable = hasBoth && !external && ["HOLDING", "CONFIRMED", "CHECKED_IN"].includes(b.status);
   const netCard = negotiable ? await pendingNetCard(b.id) : null;
-  const dirs = directionsFor(!!b.hostId, !!b.brokerId).map((d) => ({ value: d, label: DIR_LABEL[d] }));
+  const dirs = directionsFor(!!b.hostId, !!b.brokerId, external).map((d) => ({ value: d, label: DIR_LABEL[d] }));
   const types = (Object.keys(TYPE_LABEL) as (keyof typeof TYPE_LABEL)[]).map((t) => ({ value: t, label: TYPE_LABEL[t] }));
   const canEdit = (b.brokerId ?? b.hostId) === userId && !["CANCELLED", "CHECKED_OUT"].includes(b.status);
   const backHref = viewer === "HOST" ? "/host/calendar" : "/broker/bookings";
@@ -172,6 +172,10 @@ export async function BookingDetail({ userId, bookingId, viewer }: { userId: str
                 <Row k="Hoa hồng của bạn" v={formatVnd(l.commission)} strong />
                 <Row k="  Đã nhận" v={formatVnd(l.commissionRealized)} />
                 <Row k="  Chờ nhận" v={formatVnd(l.commissionPending)} />
+                {external && <>
+                  <Row k="Đã gửi chủ nhà" v={formatVnd(l.hostCash)} />
+                  <Row k="Còn phải gửi chủ nhà" v={formatVnd(Math.max(l.hostEntitled - l.hostCash, 0))} />
+                </>}
               </>
             )}
             {hasBoth && (
@@ -249,11 +253,13 @@ export async function BookingDetail({ userId, bookingId, viewer }: { userId: str
                     <a href={t.billImageUrl} target="_blank" rel="noopener noreferrer" className="inline-block underline">Xem ảnh bill</a>
                   )}
                   {mine && <TxDecision bookingId={b.id} txId={t.id} />}
+                  {canChangeTx(t, viewer, external) && <TxEdit bookingId={b.id} txId={t.id} amount={t.amount} />}
                 </li>
               );
             })}
           </ul>
         )}
+        {b.brokerId && <p className="text-xs text-muted-foreground">Tự ghi: khách đưa tiền cho CTV thì phần vượt hoa hồng được ghi “CTV → Chủ nhà”; khi check-in, phần khách còn nợ được ghi “Khách → CTV” và “CTV → Chủ nhà”. Số không đúng thì bấm Sửa / xoá.</p>}
         <TransactionForm bookingId={primary.id} directions={dirs} types={types} r2Ready={r2Configured()} />
         </Collapse>
     </div>

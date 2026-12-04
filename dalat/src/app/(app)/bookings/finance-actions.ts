@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireUser } from "@/lib/session";
 import {
-  addAddon, createTransaction, decideTransaction, deleteAddon, FinanceError, setExtraFees,
+  addAddon, createTransaction, decideTransaction, deleteAddon, deleteTransaction, FinanceError, setExtraFees, updateTransaction,
   type Direction, type TxType,
 } from "@/lib/booking-finance";
 import { billPrefix, publicUrlFor, r2Configured } from "@/lib/r2";
@@ -74,3 +74,15 @@ export async function decideTransactionAction(bookingId: string, txId: string, d
   return run(() => decideTransaction(user.id, txId, decision), refresh(bookingId)) as Promise<{ error?: string }>;
 }
 
+
+export async function updateTransactionAction(bookingId: string, txId: string, _: FormState, fd: FormData): Promise<FormState> {
+  const user = await requireUser();
+  if (!uuid.safeParse(txId).success) return { error: "Không hợp lệ" };
+  return run(() => updateTransaction(user.id, txId, num(fd.get("amount"))), refresh(bookingId));
+}
+
+export async function deleteTransactionAction(bookingId: string, txId: string): Promise<{ error?: string }> {
+  const user = await requireUser();
+  if (!uuid.safeParse(txId).success) return { error: "Không hợp lệ" };
+  return run(() => deleteTransaction(user.id, txId), refresh(bookingId)) as Promise<{ error?: string }>;
+}
