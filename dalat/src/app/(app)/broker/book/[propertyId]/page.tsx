@@ -18,7 +18,7 @@ export default async function BrokerBookPage({
 
   return (
     <div className="max-w-2xl space-y-4">
-      <Link href="/broker/bookings" className="text-sm text-muted-foreground">← Booking</Link>
+      <Link href="/broker/calendar" className="text-sm text-muted-foreground">← Lịch</Link>
       <h1 className="text-2xl font-semibold">Tạo booking</h1>
       <GroupBookingPlanner as="BROKER" userId={user.id} basePath={`/broker/book/${propertyId}`} params={{ ...sp, propertyId }} />
     </div>

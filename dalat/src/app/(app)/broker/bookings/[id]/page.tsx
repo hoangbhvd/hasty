@@ -27,7 +27,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
   return (
     <div className="max-w-3xl space-y-4">
       <div>
-        <Link href="/broker/calendar" className="text-sm text-muted-foreground">← Quay lại</Link>
+        <Link href={`/broker/calendar?month=${v.checkIn.toISOString().slice(0, 7)}`} className="text-sm text-muted-foreground">← Quay lại</Link>
         <div className="flex flex-wrap items-center gap-2 pt-1">
           <h1 className="text-2xl font-bold">{v.guestName}</h1>
           <Badge tone={BOOKING_TONE[v.status]}>{STATUS_LABEL[v.status]}</Badge>

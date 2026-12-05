@@ -42,7 +42,7 @@ export function RoleSwitcher({ mode, canHost, canBroker, dark = false }: { mode:
 }
 
 function isActive(pathname: string, href: string) {
-  return href === "/host" || href === "/broker" ? pathname === href : pathname === href || pathname.startsWith(href + "/");
+  return pathname === href || pathname.startsWith(href + "/");
 }
 
 /** Mục luôn hiện ở menu bên: giống thanh dưới điện thoại. */
@@ -103,7 +103,7 @@ export function AppShell({
 
         <main className="flex-1 p-4 pb-24 md:p-8 md:pb-8">{children}</main>
 
-        {/* Mobile bottom nav (tầm ngón tay cái): Lịch, Booking và nút bật các chức năng khác */}
+        {/* Mobile bottom nav (tầm ngón tay cái): Tổng quan, Lịch và nút bật các chức năng khác */}
         <nav
           aria-label="Chính"
           className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-3 border-t border-black bg-white pb-[env(safe-area-inset-bottom)] md:hidden"

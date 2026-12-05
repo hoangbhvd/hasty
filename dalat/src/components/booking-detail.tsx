@@ -77,7 +77,9 @@ export async function BookingDetail({ userId, bookingId, viewer }: { userId: str
   const dirs = directionsFor(!!b.hostId, !!b.brokerId, external).map((d) => ({ value: d, label: DIR_LABEL[d] }));
   const types = (Object.keys(TYPE_LABEL) as (keyof typeof TYPE_LABEL)[]).map((t) => ({ value: t, label: TYPE_LABEL[t] }));
   const canEdit = (b.brokerId ?? b.hostId) === userId && !["CANCELLED", "CHECKED_OUT"].includes(b.status);
-  const backHref = viewer === "HOST" ? "/host/calendar" : "/broker/bookings";
+  // quay lại Lịch đúng tháng check-in (chủ nhà: đúng cơ sở của booking)
+  const month = b.checkIn.toISOString().slice(0, 7);
+  const backHref = viewer === "HOST" ? `/host/calendar?${new URLSearchParams({ ...(b.property.facilityId && { facility: b.property.facilityId }), month })}` : `/broker/calendar?month=${month}`;
   const rawNightly = live.map((m) => (Array.isArray(m.nightlyPrices) ? (m.nightlyPrices as { date: string; amount: number }[]) : null));
   const allNightly = rawNightly.every((n) => n) ? rawNightly[0]!.map((n, i) => ({ date: n.date, amount: rawNightly.reduce((t, r) => t + (r![i]?.amount ?? 0), 0) })) : null;
   const nightly = differingNights(Math.round((b.checkOut.getTime() - b.checkIn.getTime()) / 86_400_000), allNightly)
