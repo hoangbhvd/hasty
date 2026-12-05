@@ -39,13 +39,13 @@ export function mergeEvents(list: CalSource[]): CalSource[] {
   return [...map.values()];
 }
 
-/** Chữ trong ô lịch: "Cơ sở · phần thuê", tên khách, SĐT (mỗi thứ một dòng). Lịch người khác chỉ báo kín.
- *  `facilityName` = null khi cơ sở đã được nhận ra bằng màu (lịch CTV): bỏ tên cho gọn. */
+/** Chữ đầy đủ: "Cơ sở · phần thuê", tên khách, SĐT (mỗi thứ một dòng). Lịch người khác chỉ báo kín.
+ *  `facilityName` = null là bản gọn trong ô lịch CTV (cơ sở nhận ra bằng màu): chỉ tên khách và SĐT. */
 export function eventText(e: CalSource, facilityName: string | null) {
-  const holding = e.status === "HOLDING" ? "⏳ " : "";
   if (e.guestName === null) return [facilityName, `Kín${e.what ? ` (${e.what})` : ""}`].filter(Boolean).join(" · ");
-  const what = facilityName ? `${facilityName} · ${e.what}` : e.what.charAt(0).toLocaleUpperCase("vi") + e.what.slice(1);
-  return [holding + what, e.guestName, e.guestPhone].filter(Boolean).join("\n");
+  const holding = e.status === "HOLDING" ? "⏳ " : "";
+  const lines = [facilityName && `${facilityName} · ${e.what}`, e.guestName, e.guestPhone].filter(Boolean);
+  return holding + lines.join("\n");
 }
 
 /** Màu đại diện của cơ sở (nền pastel, chữ đen). Gán lần lượt theo thứ tự đưa vào, nên đưa theo ngày tạo để cơ sở cũ giữ nguyên màu. */

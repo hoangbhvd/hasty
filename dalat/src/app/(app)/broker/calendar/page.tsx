@@ -5,6 +5,7 @@ import { addDays, todayVn, toDateOnly } from "@/lib/format";
 import { parseMonth } from "@/lib/calendar-month";
 import { MonthNav } from "@/components/month-nav";
 import { MonthGrid } from "@/components/month-grid";
+import { Collapse } from "@/components/collapse";
 import { brokerFacilityColors, calendarBlocks, calendarProperties, parseSelected, selectedParam } from "@/lib/broker-calendar";
 import { PropertyCalendar } from "@/components/property-calendar";
 
@@ -55,23 +56,25 @@ export default async function BrokerCalendarPage({ searchParams }: { searchParam
         <Link href="/broker/book-group" className="inline-flex h-11 items-center brutal-btn bg-primary px-4 text-sm text-black">+ Tạo booking</Link>
       </div>
 
-      {/* Danh sách cơ sở luôn hiện: màu ở đây là chú giải cho màu booking trên lịch. Bấm để ẩn / hiện. */}
-      <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Cơ sở hiển thị trên lịch">
-        {facilities.map((f) => {
-          const on = selected.includes(f.id);
-          return (
-            <Link key={f.id} href={href(toggle(f.id))} aria-pressed={on} style={on ? { backgroundColor: f.color } : undefined}
-              className={`inline-flex min-h-9 items-center gap-1.5 rounded-full border border-black px-3 text-sm text-black ${on ? "font-semibold" : "bg-white text-black/60 line-through hover:bg-muted"}`}>
-              {on ? "✓" : <span aria-hidden className="size-3 rounded-full border border-black" style={{ backgroundColor: f.color }} />}{f.name}
-            </Link>
-          );
-        })}
-        {facilities.length > 1 && (
-          <Link href={href(shown.length === facilities.length ? [] : facilities.map((f) => f.id))} className="text-sm underline">
-            {shown.length === facilities.length ? "Bỏ chọn" : "Chọn tất cả"}
-          </Link>
-        )}
-      </div>
+      <Collapse title={`Hiển thị ${shown.length}/${facilities.length} cơ sở`} open={shown.length === 0}>
+        <div className="flex items-center justify-between gap-2 text-sm">
+          <span className="flex gap-3 underline">
+            <Link href={href(facilities.map((f) => f.id))}>Chọn tất cả</Link>
+            <Link href={href([])}>Bỏ chọn</Link>
+          </span>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {facilities.map((f) => {
+            const on = selected.includes(f.id);
+            return (
+              <Link key={f.id} href={href(toggle(f.id))} aria-pressed={on} style={on ? { backgroundColor: f.color } : undefined}
+                className={`inline-flex min-h-9 items-center gap-1.5 rounded-full border border-black px-3 text-sm text-black ${on ? "font-semibold" : "bg-white text-black/60 line-through hover:bg-muted"}`}>
+                {on ? "✓" : <span aria-hidden className="size-3 rounded-full border border-black" style={{ backgroundColor: f.color }} />}{f.name}
+              </Link>
+            );
+          })}
+        </div>
+      </Collapse>
 
       <MonthNav month={month} thisMonth={today.slice(0, 7)} href={(m) => href(selected, m)} view={view} viewHref={(v) => href(selected, month, v)} />
 
