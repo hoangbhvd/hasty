@@ -4,7 +4,7 @@ type Part = { bookingType: string; manualRoomInfo?: string | null; property: { n
 export const isSolo = (f: { _count: { properties: number } } | null | undefined) => !!f && f._count.properties <= 1;
 export const placeName = (p: { name: string; facility?: { name: string; _count: { properties: number } } | null }) => (isSolo(p.facility) ? p.facility!.name : p.name);
 
-const room = (n: string) => (/^phòng/i.test(n.trim()) ? n.trim() : `phòng ${n.trim()}`);
+export const room = (n: string) => (/^phòng/i.test(n.trim()) ? n.trim() : `phòng ${n.trim()}`);
 
 /** "Căn 3" (nguyên căn), "phòng 201, phòng 202 (Căn 5)" (phòng lẻ). */
 function part(b: Part): string {

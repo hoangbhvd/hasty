@@ -57,7 +57,7 @@ export function MonthGrid({ month, today, items, newHref }: {
       </div>
       {weeks.map(({ w0, bars, laneCount }) => (
         <div key={w0} role="row" className="grid grid-cols-7 border-b border-black/15 last:border-b-0"
-          style={{ gridTemplateRows: `auto repeat(${laneCount}, 1.5rem) 0.25rem` }}>
+          style={{ gridTemplateRows: `auto repeat(${laneCount}, minmax(1.5rem, auto)) 0.25rem` }}>
           {Array.from({ length: 7 }, (_, c) => {
             const p = w0 + c;
             const inMonth = p >= lo && p <= hi;
@@ -91,9 +91,10 @@ export function MonthGrid({ month, today, items, newHref }: {
           {bars.map(({ it, a, b, start, end, lane }) => {
             const contFrom = a < start; // đã bắt đầu từ tuần/tháng trước
             const contTo = b > end;     // còn kéo dài sang sau
-            const cls = `z-[2] mx-px my-px flex min-w-0 items-center overflow-hidden border border-black px-1 text-[10px] leading-tight text-black md:text-xs ${contFrom ? "rounded-l-none border-l-0" : "rounded-l"} ${contTo ? "rounded-r-none border-r-0" : "rounded-r"} ${it.busy ? "bg-cross-locked text-black/70" : STATUS_STYLE[it.status] ?? "bg-muted"} ${contFrom ? "font-medium" : "font-bold"}`;
+            const cls = `z-[2] mx-px my-px flex min-w-0 items-center border border-black px-1 py-0.5 text-[10px] leading-tight text-black md:text-xs ${contFrom ? "rounded-l-none border-l-0" : "rounded-l"} ${contTo ? "rounded-r-none border-r-0" : "rounded-r"} ${it.busy ? "bg-cross-locked text-black/70" : STATUS_STYLE[it.status] ?? "bg-muted"} ${contFrom ? "font-medium" : "font-bold"}`;
             const style = { gridColumn: `${start - w0 + 1} / ${end - w0 + 2}`, gridRow: lane + 2 };
-            const text = <span className="truncate">{contFrom && "‹ "}{it.busy ? "🔒" : it.label}{contTo && " ›"}</span>;
+            // chữ xuống dòng, hàng tự cao lên để đọc đủ thông tin
+            const text = <span className="min-w-0 whitespace-pre-line [overflow-wrap:anywhere]">{contFrom && "‹ "}{it.busy && "🔒 "}{it.label}{contTo && " ›"}</span>;
             return it.href
               ? <Link key={`${it.id}-${w0}`} href={it.href} title={it.title ?? it.label} style={style} className={cls}>{text}</Link>
               : <div key={`${it.id}-${w0}`} title={it.title} style={style} className={cls}>{text}</div>;

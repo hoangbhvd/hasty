@@ -1,56 +1,67 @@
+import Link from "next/link";
 import { toDateOnly } from "@/lib/format";
 import { STATUS_STYLE } from "@/components/booking-list";
 
+export type GanttUnit = { id: string; name: string; rooms: { id: string; name: string }[] };
 export type GanttBooking = {
-  id: string; guestName: string; status: string; bookingType: "WHOLE_UNIT" | "ROOMS" | "EXTERNAL_MANUAL";
-  checkIn: Date; checkOut: Date; roomIds: string[]; brokerName: string | null;
+  id: string; propertyId: string; status: string; bookingType: "WHOLE_UNIT" | "ROOMS" | "EXTERNAL_MANUAL";
+  checkIn: Date; checkOut: Date; roomIds: string[];
+  /** Chữ trong ô (cơ sở · phần thuê, khách, SĐT; xuống dòng bằng \n) */
+  text: string;
 };
 
 const DAY = 86_400_000;
-const CELL = 44;
+const CELL = 96;
 const WD = ["CN", "T2", "T3", "T4", "T5", "T6", "T7"];
 
-/** Lịch ngang: cột = đêm, hàng = Nguyên căn + từng phòng. Booking của hàng kia hiện dạng ô sọc (khoá chéo). */
-export function Gantt({
-  from, days, today, rooms, bookings,
-}: {
-  from: Date; days: number; today: string;
-  rooms: { id: string; name: string }[];
-  bookings: GanttBooking[];
-}) {
-  const cols = Array.from({ length: days }, (_, i) => new Date(from.getTime() + i * DAY));
-  const template = `140px repeat(${days}, ${CELL}px)`;
-  const idx = (d: Date) => Math.round((d.getTime() - from.getTime()) / DAY);
+type Seg = { key: string; start: number; end: number; booking: GanttBooking | null };
 
-  type Seg = { b: GanttBooking; start: number; end: number; lock: boolean };
-  const seg = (b: GanttBooking, lock: boolean): Seg | null => {
-    const start = Math.max(idx(b.checkIn), 0);
-    const end = Math.min(idx(b.checkOut), days);
-    return end > start ? { b, start, end, lock } : null;
+/** Lịch dạng cột của một cơ sở: Nguyên căn + từng phòng của mỗi căn. Ô sọc = khoá chéo. Ô tự giãn để đọc đủ thông tin. */
+export function Gantt({ from, days, today, units, bookings }: { from: Date; days: number; today: string; units: GanttUnit[]; bookings: GanttBooking[] }) {
+  const cols = Array.from({ length: days }, (_, i) => new Date(from.getTime() + i * DAY));
+  const idx = (d: Date) => Math.round((d.getTime() - from.getTime()) / DAY);
+  const clip = (b: GanttBooking) => ({ start: Math.max(idx(b.checkIn), 0), end: Math.min(idx(b.checkOut), days) });
+  const own = (list: GanttBooking[]): Seg[] => list.map((b) => ({ key: b.id, ...clip(b), booking: b })).filter((s) => s.end > s.start);
+  /** Khoá chéo: gộp các khoảng chồng nhau, trừ chỗ đã có booking của chính hàng đó (ô không đè lên nhau). */
+  const locks = (list: GanttBooking[], taken: Seg[]): Seg[] => {
+    const night = Array.from({ length: days }, (_, d) => list.some((b) => clip(b).start <= d && d < clip(b).end) && !taken.some((s) => s.start <= d && d < s.end));
+    const out: Seg[] = [];
+    night.forEach((on, d) => {
+      if (!on) return;
+      const last = out[out.length - 1];
+      if (last && last.end === d) last.end = d + 1; else out.push({ key: `lock-${d}`, start: d, end: d + 1, booking: null });
+    });
+    return out;
   };
 
-  const rows: { key: string; label: string; segs: Seg[] }[] = [
-    {
-      key: "whole", label: "Nguyên căn",
-      segs: bookings.flatMap((b) => seg(b, b.bookingType === "ROOMS") ?? []),
-    },
-    ...rooms.map((r) => ({
-      key: r.id, label: r.name,
-      segs: bookings.flatMap((b) =>
-        b.bookingType === "WHOLE_UNIT" ? seg(b, true) ?? [] : b.roomIds.includes(r.id) ? seg(b, false) ?? [] : []),
-    })),
-  ];
+  const rows = units.flatMap((u) => {
+    const mine = bookings.filter((b) => b.propertyId === u.id);
+    const whole = mine.filter((b) => b.bookingType !== "ROOMS");
+    const partial = mine.filter((b) => b.bookingType === "ROOMS");
+    const prefix = units.length > 1 ? `${u.name} · ` : "";
+    const row = (key: string, label: string, direct: GanttBooking[], blockers: GanttBooking[]) => {
+      const segs = own(direct);
+      return { key, label, segs: [...segs, ...locks(blockers, segs)] };
+    };
+    return [
+      row(u.id, `${prefix}Nguyên căn`, whole, partial),
+      ...u.rooms.map((r) => row(r.id, `${prefix}${r.name}`, partial.filter((b) => b.roomIds.includes(r.id)), whole)),
+    ];
+  });
 
-  const vtemplate = `3.75rem repeat(${rows.length}, minmax(6.5rem, 1fr))`;
+  const cell = (s: Seg) => `z-[1] m-0.5 min-w-0 rounded border border-black px-1.5 py-1 text-xs font-semibold whitespace-pre-line text-black [overflow-wrap:anywhere] ${s.booking ? STATUS_STYLE[s.booking.status] : "bg-cross-locked text-black/70"}`;
+  const seg = (s: Seg, key: string, style: React.CSSProperties) => s.booking
+    ? <Link key={key} href={`/host/bookings/${s.booking.id}`} style={style} className={cell(s)}>{s.booking.text}</Link>
+    : <div key={key} style={style} className={cell(s)} title="Khoá chéo">🔒</div>;
 
   return (
     <>
-    {/* Mobile: ngày xếp DỌC (mỗi hàng 1 đêm), cột = Nguyên căn / từng phòng. Booking nhiều đêm là 1 khối liền. */}
-    <div className="overflow-x-auto rounded border border-black bg-white shadow-brutal-sm md:hidden" role="region" aria-label="Lịch đặt phòng (dọc)" tabIndex={0}>
-      <div className="grid min-w-full" style={{ gridTemplateColumns: vtemplate, gridTemplateRows: `auto repeat(${days}, 2.75rem)` }}>
+    {/* Mobile: ngày xếp DỌC (mỗi hàng 1 đêm), cột = Nguyên căn / từng phòng. */}
+    <div className="isolate overflow-x-auto rounded border border-black bg-white shadow-brutal-sm md:hidden" role="region" aria-label="Lịch đặt phòng (dọc)" tabIndex={0}>
+      <div className="grid min-w-full" style={{ gridTemplateColumns: `3.75rem repeat(${rows.length}, minmax(6.5rem, 1fr))`, gridTemplateRows: `auto repeat(${days}, minmax(2.75rem, auto))` }}>
         <div className="sticky left-0 top-0 z-30 border-b border-r border-black bg-muted p-2 text-xs font-bold" style={{ gridColumn: 1, gridRow: 1 }}>Ngày</div>
         {rows.map((r, ci) => (
-          <div key={r.key} className="truncate border-b border-r border-black bg-muted p-2 text-xs font-bold last:border-r-0" style={{ gridColumn: ci + 2, gridRow: 1 }}>{r.label}</div>
+          <div key={r.key} className="border-b border-r border-black bg-muted p-2 text-xs font-bold break-words last:border-r-0" style={{ gridColumn: ci + 2, gridRow: 1 }}>{r.label}</div>
         ))}
         {cols.map((c, i) => {
           const s = toDateOnly(c);
@@ -70,28 +81,14 @@ export function Gantt({
             </div>
           );
         })}
-        {rows.map((row, ci) =>
-          row.segs.map(({ b, start, end, lock }) => (
-            <a
-              key={`v-${b.id}-${row.key}`}
-              href={`#b-${b.id}`}
-              style={{ gridColumn: ci + 2, gridRow: `${start + 2} / ${end + 2}` }}
-              title={`${b.guestName}${b.brokerName ? ` · CTV ${b.brokerName}` : ""}${lock ? " (khoá chéo)" : ""}`}
-              className={`z-[1] m-0.5 flex items-start rounded border border-black px-1.5 py-1 text-xs font-semibold text-black ${
-                lock ? "bg-cross-locked font-medium text-black/70" : STATUS_STYLE[b.status]
-              }`}
-            >
-              <span className="sticky top-9 line-clamp-2 break-words">{lock ? `🔒 ${b.guestName}` : b.guestName}</span>
-            </a>
-          )),
-        )}
+        {rows.map((row, ci) => row.segs.map((s) => seg(s, `v-${row.key}-${s.key}`, { gridColumn: ci + 2, gridRow: `${s.start + 2} / ${s.end + 2}` })))}
       </div>
     </div>
 
     {/* Desktop: lịch ngang */}
-    <div className="hidden overflow-x-auto rounded border border-black bg-white shadow-brutal-sm md:block" role="region" aria-label="Lịch đặt phòng" tabIndex={0}>
+    <div className="isolate hidden overflow-x-auto rounded border border-black bg-white shadow-brutal-sm md:block" role="region" aria-label="Lịch đặt phòng" tabIndex={0}>
       <div className="min-w-max">
-        <div className="grid border-b border-black bg-muted text-center text-xs" style={{ gridTemplateColumns: template }}>
+        <div className="grid border-b border-black bg-muted text-center text-xs" style={{ gridTemplateColumns: `140px repeat(${days}, ${CELL}px)` }}>
           <div className="sticky left-0 z-10 border-r border-black bg-muted p-2 text-left font-bold">Phòng</div>
           {cols.map((c) => {
             const s = toDateOnly(c);
@@ -106,24 +103,12 @@ export function Gantt({
         </div>
 
         {rows.map((row) => (
-          <div key={row.key} className="relative grid h-11 border-b border-black last:border-b-0" style={{ gridTemplateColumns: template }}>
-            <div className="sticky left-0 z-10 flex items-center truncate border-r border-black bg-white px-2 text-sm font-semibold">{row.label}</div>
+          <div key={row.key} className="grid border-b border-black last:border-b-0" style={{ gridTemplateColumns: `140px repeat(${days}, ${CELL}px)`, gridTemplateRows: "minmax(2.75rem, auto)" }}>
+            <div className="sticky left-0 z-10 flex items-center border-r border-black bg-white px-2 text-sm font-semibold break-words" style={{ gridColumn: 1, gridRow: 1 }}>{row.label}</div>
             {cols.map((c, i) => (
               <div key={i} style={{ gridColumn: i + 2, gridRow: 1 }} className={`border-r border-black/15 ${[5, 6].includes(c.getUTCDay()) ? "bg-secondary/15" : ""}`} />
             ))}
-            {row.segs.map(({ b, start, end, lock }) => (
-              <a
-                key={`${b.id}-${row.key}`}
-                href={`#b-${b.id}`}
-                style={{ gridColumn: `${start + 2} / ${end + 2}`, gridRow: 1 }}
-                title={`${b.guestName}${b.brokerName ? ` · CTV ${b.brokerName}` : ""}${lock ? " (khoá chéo)" : ""}`}
-                className={`z-[1] m-0.5 flex items-center truncate rounded border border-black px-1.5 text-xs font-semibold text-black ${
-                  lock ? "bg-cross-locked font-medium text-black/70" : STATUS_STYLE[b.status]
-                }`}
-              >
-                {lock ? `🔒 ${b.guestName}` : b.guestName}
-              </a>
-            ))}
+            {row.segs.map((s) => seg(s, `${row.key}-${s.key}`, { gridColumn: `${s.start + 2} / ${s.end + 2}`, gridRow: 1 }))}
           </div>
         ))}
       </div>

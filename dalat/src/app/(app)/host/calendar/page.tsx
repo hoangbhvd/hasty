@@ -1,24 +1,23 @@
 import Link from "next/link";
-import { Collapse } from "@/components/collapse";
 import { prisma } from "@/lib/db";
 import { requireUser } from "@/lib/session";
 import { calendarWhere } from "@/lib/availability";
 import { addDays, todayVn } from "@/lib/format";
-import { roomLabel } from "@/lib/room-label";
-import { placeName } from "@/lib/rental-label";
+import { isSolo } from "@/lib/rental-label";
+import { eventText, groupFacilities, mergeEvents, unitText } from "@/lib/calendar-events";
 import { parseMonth } from "@/lib/calendar-month";
 import { MonthNav } from "@/components/month-nav";
 import { MonthGrid } from "@/components/month-grid";
 import { Gantt, type GanttBooking } from "@/components/gantt";
 import { BookingList, bookingInclude, toRow } from "@/components/booking-list";
 
-export default async function HostCalendarPage({ searchParams }: { searchParams: Promise<{ property?: string; month?: string; view?: string }> }) {
+export default async function HostCalendarPage({ searchParams }: { searchParams: Promise<{ facility?: string; property?: string; month?: string; view?: string }> }) {
   const sp = await searchParams;
   const user = await requireUser();
   const properties = await prisma.property.findMany({
     where: { sourceType: "HOST_MANAGED", hostId: user.id },
     orderBy: { name: "asc" },
-    include: { rooms: { orderBy: { name: "asc" } }, facility: { select: { name: true, _count: { select: { properties: true } } } } },
+    include: { rooms: { orderBy: { name: "asc" } }, facility: { select: { id: true, name: true, _count: { select: { properties: true } } } } },
   });
   if (properties.length === 0) {
     return (
@@ -28,58 +27,64 @@ export default async function HostCalendarPage({ searchParams }: { searchParams:
       </div>
     );
   }
-  const property = properties.find((p) => p.id === sp.property) ?? properties[0];
+  const units = properties.map((p) => ({ id: p.id, unitName: p.name, facilityId: p.facility?.id ?? p.id, facilityName: p.facility?.name ?? p.name, solo: !p.facility || isSolo(p.facility) }));
+  const facilities = groupFacilities(units);
+  const wanted = sp.facility ?? units.find((u) => u.id === sp.property)?.facilityId;
+  const facility = facilities.find((f) => f.id === wanted) ?? facilities[0];
   const view = sp.view === "timeline" ? "timeline" : "grid";
   const today = todayVn();
   const { month, from, days: DAYS } = parseMonth(sp.month, today);
   const to = new Date(from.getTime() + DAYS * 86_400_000);
 
-  const now = new Date();
-  const [occ, others] = await Promise.all([
-    prisma.booking.findMany({
-      where: { propertyId: property.id, ...calendarWhere(from, to, now) },
-      orderBy: { checkIn: "asc" },
-      include: bookingInclude,
-    }),
-    prisma.booking.count({ where: { propertyId: property.id, status: "CANCELLED", checkOut: { gt: from }, checkIn: { lt: to } } }),
-  ]);
-  const gantt: GanttBooking[] = occ.map((b) => ({
-    id: b.id, guestName: b.guestName, status: b.status, bookingType: b.bookingType,
-    checkIn: b.checkIn, checkOut: b.checkOut, roomIds: b.rooms.map((r) => r.roomId), brokerName: b.broker?.fullName ?? null,
+  const unitOf = new Map(facility.units.map((u) => [u.id, u]));
+  const occ = await prisma.booking.findMany({
+    where: { propertyId: { in: [...unitOf.keys()] }, ...calendarWhere(from, to, new Date()) },
+    orderBy: { checkIn: "asc" },
+    include: bookingInclude,
+  });
+  const sources = occ.map((b) => ({
+    bookingId: b.id, groupId: b.groupId, facilityId: facility.id, checkIn: b.checkIn, checkOut: b.checkOut, status: b.status,
+    guestName: b.guestName, guestPhone: b.guestPhone, what: unitText({ ...b, roomNames: b.rooms.map((r) => r.room.name) }, unitOf.get(b.propertyId)!),
+  }));
+  const gantt: GanttBooking[] = occ.map((b, i) => ({
+    id: b.id, propertyId: b.propertyId, status: b.status, bookingType: b.bookingType,
+    checkIn: b.checkIn, checkOut: b.checkOut, roomIds: b.rooms.map((r) => r.roomId), text: eventText(sources[i], facility.name),
   }));
 
-  const nav = (m: string, p = property.id, v = view) => `/host/calendar?property=${p}&month=${m}&view=${v}`;
+  const nav = (m: string, f = facility.id, v = view) => `/host/calendar?facility=${f}&month=${m}&view=${v}`;
+  const only = facility.units.length === 1 ? `&propertyId=${facility.units[0].id}` : ""; // một căn thì chọn sẵn
+  const create = `/host/bookings/new?facilityId=${facility.id}${only}`;
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h1 className="text-2xl font-semibold">Lịch</h1>
-        <Link href={`/host/bookings/new?propertyId=${property.id}`} className="inline-flex h-11 items-center brutal-btn bg-primary px-4 text-sm text-black">
+        <Link href={create} className="inline-flex h-11 items-center brutal-btn bg-primary px-4 text-sm text-black">
           + Tạo booking
         </Link>
       </div>
 
-      <div className="flex flex-wrap gap-2" role="tablist" aria-label="Chọn căn">
-        {properties.map((p) => (
-          <Link key={p.id} href={nav(month, p.id)} role="tab" aria-selected={p.id === property.id}
-            className={`h-10 rounded-full border border-black px-4 text-sm leading-10 text-black ${p.id === property.id ? "bg-primary font-semibold" : "bg-white hover:bg-muted"}`}>
-            {placeName(p)}
+      <div className="flex flex-wrap gap-2" role="tablist" aria-label="Chọn cơ sở">
+        {facilities.map((f) => (
+          <Link key={f.id} href={nav(month, f.id)} role="tab" aria-selected={f.id === facility.id}
+            className={`min-h-10 rounded-full border border-black px-4 text-sm leading-10 text-black ${f.id === facility.id ? "bg-primary font-semibold" : "bg-white hover:bg-muted"}`}>
+            {f.name}
           </Link>
         ))}
       </div>
 
-      <MonthNav month={month} thisMonth={today.slice(0, 7)} action="/host/calendar" hidden={{ property: property.id, view }} href={(m) => nav(m)} view={view} viewHref={(v) => nav(month, property.id, v)} />
+      <MonthNav month={month} thisMonth={today.slice(0, 7)} href={(m) => nav(m)} view={view} viewHref={(v) => nav(month, facility.id, v)} />
 
       {view === "grid"
-        ? <MonthGrid month={month} today={today} newHref={(d) => `/host/bookings/new?propertyId=${property.id}&checkIn=${d}&checkOut=${addDays(d, 1)}`} items={occ.map((b) => ({ id: b.id, label: `${roomLabel(b)}: ${b.guestName}`, status: b.status, checkIn: b.checkIn, checkOut: b.checkOut, href: `/host/bookings/${b.id}`, title: `${roomLabel(b)} · ${b.guestName}${b.broker?.fullName ? ` · CTV ${b.broker.fullName}` : ""}` }))} />
-        : <Gantt from={from} days={DAYS} today={today} rooms={property.allowIndividualRooms ? property.rooms.map((r) => ({ id: r.id, name: r.name })) : []} bookings={gantt} />}
-      <p className="text-sm text-muted-foreground">Bấm ngày trống để tạo booking, bấm tên khách để mở phiếu xác nhận.</p>
-      <Collapse title="Chú thích lịch">
-        <p className="text-xs text-muted-foreground">Ô sọc 🔒 là lịch bị khoá chéo do booking nguyên căn / phòng lẻ. Cột cam là đêm T6–T7. {others > 0 && `Có ${others} booking đã huỷ trong tháng này (ẩn). Ô xám là booking đã trả phòng.`}</p>
-      </Collapse>
+        ? <MonthGrid month={month} today={today} newHref={(d) => `${create}&checkIn=${d}&checkOut=${addDays(d, 1)}`} items={mergeEvents(sources).map((e) => {
+            const label = eventText(e, facility.name);
+            return { id: e.bookingId!, label, status: e.status, checkIn: e.checkIn, checkOut: e.checkOut, href: `/host/bookings/${e.bookingId}`, title: label };
+          })} />
+        : <Gantt from={from} days={DAYS} today={today} bookings={gantt}
+            units={properties.filter((p) => unitOf.has(p.id)).map((p) => ({ id: p.id, name: p.name, rooms: p.allowIndividualRooms ? p.rooms.map((r) => ({ id: r.id, name: r.name })) : [] }))} />}
 
       <section className="space-y-2">
         <h2 className="font-semibold">Booking trong tháng</h2>
-        <BookingList rows={occ.map(toRow)} viewer="HOST" showProperty={false} />
+        <BookingList rows={occ.map(toRow)} viewer="HOST" showProperty={facility.units.length > 1} />
       </section>
     </div>
   );

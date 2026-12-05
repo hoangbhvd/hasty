@@ -15,15 +15,13 @@ export default async function BrokerOverviewPage() {
         <p className="text-sm text-muted-foreground first-letter:uppercase">{o.label}</p>
       </div>
 
-      <QuickLinks links={[{ href: "/broker/search", label: "🔍 Tìm phòng", primary: true }, { href: "/broker/requests", label: "🔥 Tìm phòng gấp" }, { href: "/broker/bookings", label: "Booking của tôi" }]} />
+      <QuickLinks links={[{ href: "/broker/bookings", label: "Booking của tôi", primary: true }]} />
 
       <Section title="Cần xử lý">
         <TodoGrid items={[
           { href: "/broker/bookings", count: t.expiringHolds, label: "Giữ phòng sắp hết hạn (≤ 10 phút)", hint: "Xác nhận trước khi phòng tự nhả" },
-          { href: "/broker/requests", count: t.newOffers, label: "Đề xuất cho yêu cầu tìm gấp", hint: "Chủ nhà đã báo giá" },
           { href: t.pendingTxBookingId ? `/broker/bookings/${t.pendingTxBookingId}` : "/broker/bookings", count: t.pendingTx, label: "Giao dịch chờ bạn xác nhận", hint: t.pendingTxBookingId ? "Mở booking để xác nhận" : "Mở từng booking trong danh sách" },
           { href: "/broker/chat", count: t.unread, label: "Tin nhắn chưa đọc" },
-          { href: "/broker/requests", count: t.openRequests, label: "Yêu cầu tìm gấp đang mở" },
         ]} />
       </Section>
 
@@ -46,11 +44,9 @@ export default async function BrokerOverviewPage() {
       )}
 
       <Section title={`Tháng ${o.month.label.slice(5)}/${o.month.label.slice(0, 4)}`} hint="Chi tiết ở mục Hoa hồng">
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <div className="grid grid-cols-2 gap-3">
           <Kpi label="Doanh số" value={o.month.sales} />
           <Kpi label="Tổng hoa hồng" value={o.month.commission} tone="primary" />
-          <Kpi label="Hoa hồng đã nhận" value={o.month.realized} />
-          <Kpi label="Bạn cần chuyển cho chủ" value={o.month.youOwe} tone={o.month.youOwe > 0 ? "warn" : undefined} />
         </div>
       </Section>
     </div>

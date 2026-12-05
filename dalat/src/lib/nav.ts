@@ -1,4 +1,4 @@
-import { Building2, CalendarDays, ClipboardList, Compass, Flame, Grid3x3, Handshake, LayoutDashboard, MessageCircle, Search, Wallet } from "lucide-react";
+import { Building2, CalendarDays, ClipboardList, Compass, Flame, Grid3x3, Handshake, LayoutDashboard, MessageCircle, Wallet } from "lucide-react";
 
 export type Mode = "host" | "broker";
 export type NavItem = {
@@ -24,11 +24,10 @@ export const NAV: Record<Mode, NavItem[]> = {
     { href: "/broker/calendar", label: "Lịch", icon: CalendarDays, ready: true, bottom: 1 },
     { href: "/broker/bookings", label: "Booking", icon: ClipboardList, ready: true, bottom: 2 },
     { href: "/broker/overview", label: "Tổng quan", icon: LayoutDashboard, ready: true },
-    { href: "/broker/search", label: "Tìm phòng", icon: Search, ready: true },
     { href: "/broker/properties", label: "Homestay", icon: Building2, ready: true },
     { href: "/broker/chat", label: "Chat", icon: MessageCircle, ready: true, badge: "chat" },
     { href: "/broker/availability", label: "Lịch trống", icon: Grid3x3, ready: true },
-    { href: "/broker/requests", label: "Tìm gấp", icon: Flame, ready: true },
+    // tạm ẩn: "Tìm phòng" (/broker/search) và "Tìm gấp" (/broker/requests)
     { href: "/broker/discover", label: "Khám phá", icon: Compass, ready: true },
     { href: "/broker/finance", label: "Hoa hồng", icon: Wallet, ready: true },
   ],
