@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Collapse } from "@/components/collapse";
 import { prisma } from "@/lib/db";
 import { requireUser } from "@/lib/session";
 import { calendarWhere } from "@/lib/availability";
@@ -63,14 +64,17 @@ export default async function HostCalendarPage({ searchParams }: { searchParams:
         </Link>
       </div>
 
-      <div className="flex flex-wrap gap-2" role="tablist" aria-label="Chọn cơ sở">
-        {facilities.map((f) => (
-          <Link key={f.id} href={nav(month, f.id)} role="tab" aria-selected={f.id === facility.id}
-            className={`min-h-10 rounded-full border border-black px-4 text-sm leading-10 text-black ${f.id === facility.id ? "bg-primary font-semibold" : "bg-white hover:bg-muted"}`}>
-            {f.name}
-          </Link>
-        ))}
-      </div>
+      {/* thu gọn như bên CTV; key theo cơ sở để chọn xong là tự đóng */}
+      <Collapse key={facility.id} title={`Cơ sở: ${facility.name}`}>
+        <div className="flex flex-wrap gap-2" role="tablist" aria-label="Chọn cơ sở">
+          {facilities.map((f) => (
+            <Link key={f.id} href={nav(month, f.id)} role="tab" aria-selected={f.id === facility.id}
+              className={`min-h-10 rounded-full border border-black px-4 text-sm leading-10 text-black ${f.id === facility.id ? "bg-primary font-semibold" : "bg-white hover:bg-muted"}`}>
+              {f.id === facility.id ? "✓ " : ""}{f.name}
+            </Link>
+          ))}
+        </div>
+      </Collapse>
 
       <MonthNav month={month} thisMonth={today.slice(0, 7)} href={(m) => nav(m)} view={view} viewHref={(v) => nav(month, facility.id, v)} />
 
