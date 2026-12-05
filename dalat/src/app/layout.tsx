@@ -2,6 +2,8 @@ import type { Metadata, Viewport } from "next";
 import { Plus_Jakarta_Sans, JetBrains_Mono, Be_Vietnam_Pro, Playfair_Display, Montserrat } from "next/font/google";
 import "./globals.css";
 import { PwaRegister } from "@/components/pwa-register";
+import { TapFeedback } from "@/components/tap-feedback";
+import { Suspense } from "react";
 
 const plusJakarta = Plus_Jakarta_Sans({
   subsets: ["latin", "vietnamese"],
@@ -47,6 +49,7 @@ export default function RootLayout({
       <body className="min-h-screen bg-background text-foreground">
         {children}
         <PwaRegister />
+        <Suspense><TapFeedback /></Suspense>
       </body>
     </html>
   );

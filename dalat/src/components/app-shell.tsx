@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useState, useTransition } from "react";
 import { ChevronDown, ChevronUp, LogOut, MoreHorizontal, UserCircle, X } from "lucide-react";
 import { Logo } from "@/components/logo";
+import { startNavigation } from "@/components/tap-feedback";
 import { cn } from "@/lib/utils";
 import { switchModeAction } from "@/app/(app)/actions";
 import { Avatar } from "@/components/avatar";
@@ -26,7 +27,7 @@ export function RoleSwitcher({ mode, canHost, canBroker, dark = false }: { mode:
           type="button"
           disabled={!o.enabled || pending}
           aria-pressed={mode === o.value}
-          onClick={() => mode !== o.value && start(() => switchModeAction(o.value))}
+          onClick={() => { if (mode === o.value) return; startNavigation(); start(() => switchModeAction(o.value)); }}
           className={cn(
             "h-9 rounded border text-sm font-semibold transition-colors disabled:opacity-50",
             mode === o.value

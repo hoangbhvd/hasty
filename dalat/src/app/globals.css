@@ -148,13 +148,16 @@
   font-weight: 600;
   transition: transform 120ms ease, box-shadow 120ms ease;
 
-  &:hover:not(:disabled) {
-    transform: translate(-3px, -3px);
-    box-shadow: 3px 3px 0px 0px #000000;
+  /* chỉ máy có chuột: trên điện thoại hover bị "dính" sau khi chạm */
+  @media (hover: hover) {
+    &:hover:not(:disabled) {
+      transform: translate(-3px, -3px);
+      box-shadow: 3px 3px 0px 0px #000000;
+    }
   }
 
   &:active:not(:disabled) {
-    transform: translate(0px, 0px);
+    transform: translate(2px, 2px);
     box-shadow: 0px 0px 0px 0px #000000;
   }
 }
@@ -204,4 +207,43 @@
 [data-mode="broker"] {
   --primary: var(--broker-accent);
   --accent: var(--broker-accent);
+}
+
+/* === Phản hồi khi bấm (nhất là trên điện thoại) === */
+a, button, summary, label, select {
+  touch-action: manipulation;
+}
+/* đang chạm: lún nhẹ và tối đi */
+a[href]:active,
+button:not(:disabled):active,
+summary:active,
+[role="button"]:active,
+label:has(input[type="checkbox"]:not(:disabled), input[type="radio"]:not(:disabled)):active {
+  scale: 0.96;
+  opacity: 0.65;
+  filter: brightness(0.92);
+}
+/* đã bấm link, đang chờ trang mới */
+a[data-loading] {
+  animation: tap-wait 0.55s ease-in-out infinite alternate;
+}
+@keyframes tap-wait {
+  from { opacity: 1; }
+  to { opacity: 0.4; }
+}
+.nav-progress {
+  position: fixed;
+  top: env(safe-area-inset-top);
+  left: 0;
+  right: 0;
+  z-index: 100;
+  height: 5px;
+  pointer-events: none;
+  border-bottom: 1px solid #000000;
+  background: linear-gradient(90deg, transparent, #FF90E8 30%, #FFC900 70%, transparent) 0 0 / 60% 100% no-repeat, #FFFFFF;
+  animation: nav-progress 0.9s linear infinite;
+}
+@keyframes nav-progress {
+  from { background-position: -150% 0; }
+  to { background-position: 250% 0; }
 }
