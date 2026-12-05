@@ -6,7 +6,7 @@ export type GanttUnit = { id: string; name: string; rooms: { id: string; name: s
 export type GanttBooking = {
   id: string; propertyId: string; status: string; bookingType: "WHOLE_UNIT" | "ROOMS" | "EXTERNAL_MANUAL";
   checkIn: Date; checkOut: Date; roomIds: string[];
-  /** Chữ trong ô (cơ sở · phần thuê, khách, SĐT; xuống dòng bằng \n) */
+  /** Chữ trong ô (tên khách, SĐT; xuống dòng bằng \n) */
   text: string;
 };
 

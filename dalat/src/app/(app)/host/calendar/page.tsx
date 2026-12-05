@@ -48,7 +48,7 @@ export default async function HostCalendarPage({ searchParams }: { searchParams:
   }));
   const gantt: GanttBooking[] = occ.map((b, i) => ({
     id: b.id, propertyId: b.propertyId, status: b.status, bookingType: b.bookingType,
-    checkIn: b.checkIn, checkOut: b.checkOut, roomIds: b.rooms.map((r) => r.roomId), text: eventText(sources[i], facility.name),
+    checkIn: b.checkIn, checkOut: b.checkOut, roomIds: b.rooms.map((r) => r.roomId), text: eventText(sources[i], null),
   }));
 
   const nav = (m: string, f = facility.id, v = view) => `/host/calendar?facility=${f}&month=${m}&view=${v}`;
@@ -76,8 +76,7 @@ export default async function HostCalendarPage({ searchParams }: { searchParams:
 
       {view === "grid"
         ? <MonthGrid month={month} today={today} newHref={(d) => `${create}&checkIn=${d}&checkOut=${addDays(d, 1)}`} items={mergeEvents(sources).map((e) => {
-            const label = eventText(e, facility.name);
-            return { id: e.bookingId!, label, status: e.status, checkIn: e.checkIn, checkOut: e.checkOut, href: `/host/bookings/${e.bookingId}`, title: label };
+            return { id: e.bookingId!, label: eventText(e, null), title: eventText(e, facility.name), status: e.status, checkIn: e.checkIn, checkOut: e.checkOut, href: `/host/bookings/${e.bookingId}` };
           })} />
         : <Gantt from={from} days={DAYS} today={today} bookings={gantt}
             units={properties.filter((p) => unitOf.has(p.id)).map((p) => ({ id: p.id, name: p.name, rooms: p.allowIndividualRooms ? p.rooms.map((r) => ({ id: r.id, name: r.name })) : [] }))} />}

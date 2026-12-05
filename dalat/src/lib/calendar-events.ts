@@ -40,7 +40,7 @@ export function mergeEvents(list: CalSource[]): CalSource[] {
 }
 
 /** Chữ đầy đủ: "Cơ sở · phần thuê", tên khách, SĐT (mỗi thứ một dòng). Lịch người khác chỉ báo kín.
- *  `facilityName` = null là bản gọn trong ô lịch CTV (cơ sở nhận ra bằng màu): chỉ tên khách và SĐT. */
+ *  `facilityName` = null là bản gọn ghi trong ô lịch: chỉ tên khách và SĐT. */
 export function eventText(e: CalSource, facilityName: string | null) {
   if (e.guestName === null) return [facilityName, `Kín${e.what ? ` (${e.what})` : ""}`].filter(Boolean).join(" · ");
   const holding = e.status === "HOLDING" ? "⏳ " : "";
