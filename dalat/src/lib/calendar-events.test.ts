@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { eventText, mergeEvents, unitText, type CalSource } from "./calendar-events";
+import { eventText, facilityColors, mergeEvents, unitText, type CalSource } from "./calendar-events";
 
 test("phần thuê: cơ sở một căn không nhắc tên căn; nhiều căn thì nêu căn", () => {
   const whole = { bookingType: "WHOLE_UNIT", roomNames: [] };
@@ -17,4 +17,14 @@ test("đơn nhiều căn gộp một khối; lịch kín của người khác kh
   const busy = { ...e, bookingId: null, groupId: null, guestName: null, guestPhone: null, what: "Căn 1" };
   assert.equal(mergeEvents([busy, busy]).length, 2);
   assert.equal(eventText(busy, "Đồi Thông"), "Đồi Thông · Kín (Căn 1)");
+});
+
+test("lịch tô màu theo cơ sở: bỏ tên cơ sở, viết hoa phần thuê, đơn giữ phòng có ⏳", () => {
+  const e: CalSource = { bookingId: "a", groupId: null, facilityId: "f", checkIn: new Date(0), checkOut: new Date(86_400_000), status: "CONFIRMED", guestName: "Nam", guestPhone: "09", what: "phòng 201 (Căn 5)" };
+  assert.equal(eventText(e, null), "Phòng 201 (Căn 5)\nNam\n09");
+  assert.equal(eventText({ ...e, status: "HOLDING" }, null), "⏳ Phòng 201 (Căn 5)\nNam\n09");
+  assert.equal(eventText({ ...e, guestName: null, what: "" }, null), "Kín");
+  const c = facilityColors(["x", "y"]);
+  assert.notEqual(c.get("x"), c.get("y"));
+  assert.equal(facilityColors(["x", "y", "z"]).get("y"), c.get("y"));
 });

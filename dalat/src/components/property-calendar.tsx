@@ -1,6 +1,5 @@
 import Link from "next/link";
 import { toDateOnly } from "@/lib/format";
-import { STATUS_STYLE } from "@/components/booking-list";
 import { eventText, type CalSource } from "@/lib/calendar-events";
 
 const DAY = 86_400_000;
@@ -12,7 +11,7 @@ const WD = ["CN", "T2", "T3", "T4", "T5", "T6", "T7"];
  */
 export function PropertyCalendar({
   from, days, today, facilities, events,
-}: { from: Date; days: number; today: string; facilities: { id: string; name: string }[]; events: CalSource[] }) {
+}: { from: Date; days: number; today: string; facilities: { id: string; name: string; color: string }[]; events: CalSource[] }) {
   const cols = Array.from({ length: days }, (_, i) => new Date(from.getTime() + i * DAY));
   const idx = (d: Date) => Math.round((d.getTime() - from.getTime()) / DAY);
 
@@ -38,7 +37,7 @@ export function PropertyCalendar({
       <div className="grid w-full" style={{ gridTemplateColumns: `3.5rem repeat(${total}, minmax(6.5rem, 1fr))`, gridTemplateRows: `auto repeat(${days}, minmax(2.75rem, auto))` }}>
         <div className="sticky left-0 top-0 z-30 border-b border-r border-black bg-muted p-1.5 text-xs font-bold" style={{ gridColumn: 1, gridRow: 1 }}>Ngày</div>
         {layout.map(({ f, col, span }) => (
-          <div key={f.id} className="border-b border-r border-black bg-muted p-1 text-xs font-bold break-words" style={{ gridColumn: `${col} / span ${span}`, gridRow: 1 }}>{f.name}</div>
+          <div key={f.id} className="border-b border-r border-black bg-muted p-1 text-xs font-bold break-words" style={{ gridColumn: `${col} / span ${span}`, gridRow: 1, backgroundColor: f.color }}>{f.name}</div>
         ))}
         {cols.map((c, i) => {
           const s = toDateOnly(c);
@@ -59,12 +58,13 @@ export function PropertyCalendar({
         })}
         {layout.flatMap(({ f, col, placed }) => placed.map(({ e, start, end, lane }, k) => {
           const busy = e.guestName === null;
-          const text = eventText(e, f.name);
-          const cls = `z-[1] m-px min-w-0 rounded border border-black px-1.5 py-1 text-xs font-semibold whitespace-pre-line text-black [overflow-wrap:anywhere] ${busy ? "bg-cross-locked font-medium text-black/70" : STATUS_STYLE[e.status] ?? "bg-muted"}`;
-          const style = { gridColumn: col + lane, gridRow: `${start + 2} / ${end + 2}` };
+          const text = eventText(e, null);
+          const title = eventText(e, f.name);
+          const cls = `z-[1] m-px min-w-0 rounded border border-black px-1.5 py-1 text-xs font-semibold whitespace-pre-line text-black [overflow-wrap:anywhere] ${busy ? "bg-cross-locked font-medium text-black/70" : e.status === "HOLDING" ? "border-dashed" : ""}`;
+          const style = { gridColumn: col + lane, gridRow: `${start + 2} / ${end + 2}`, backgroundColor: f.color };
           return busy
-            ? <div key={`${f.id}-${k}`} style={style} className={cls}>🔒 {text}</div>
-            : <Link key={`${f.id}-${k}`} href={`/broker/bookings/${e.bookingId}`} style={style} className={cls}>{text}</Link>;
+            ? <div key={`${f.id}-${k}`} style={style} title={title} className={cls}>🔒 {text}</div>
+            : <Link key={`${f.id}-${k}`} href={`/broker/bookings/${e.bookingId}`} style={style} title={title} className={cls}>{text}</Link>;
         }))}
       </div>
     </div>

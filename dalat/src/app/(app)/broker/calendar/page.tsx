@@ -1,12 +1,11 @@
 import Link from "next/link";
-import { Collapse } from "@/components/collapse";
 import { eventText, groupFacilities, mergeEvents } from "@/lib/calendar-events";
 import { requireUser } from "@/lib/session";
 import { addDays, todayVn, toDateOnly } from "@/lib/format";
 import { parseMonth } from "@/lib/calendar-month";
 import { MonthNav } from "@/components/month-nav";
 import { MonthGrid } from "@/components/month-grid";
-import { calendarBlocks, calendarProperties, parseSelected, selectedParam } from "@/lib/broker-calendar";
+import { brokerFacilityColors, calendarBlocks, calendarProperties, parseSelected, selectedParam } from "@/lib/broker-calendar";
 import { PropertyCalendar } from "@/components/property-calendar";
 
 export default async function BrokerCalendarPage({ searchParams }: { searchParams: Promise<{ p?: string; month?: string; view?: string; pick?: string }> }) {
@@ -25,7 +24,9 @@ export default async function BrokerCalendarPage({ searchParams }: { searchParam
   const today = todayVn();
   const { month, from, days: DAYS } = parseMonth(sp.month, today);
   const to = new Date(from.getTime() + DAYS * 86_400_000);
-  const facilities = groupFacilities(all);
+  const grouped = groupFacilities(all);
+  const colors = await brokerFacilityColors(grouped.map((f) => f.id));
+  const facilities = grouped.map((f) => ({ ...f, color: colors.get(f.id) ?? "#E5E5E0" }));
   const selected = parseSelected(sp.p, facilities);
   const shown = facilities.filter((f) => selected.includes(f.id));
   const blocks = await calendarBlocks(user.id, shown.flatMap((f) => f.units.map((u) => u.id)), from, to, new Date());
@@ -54,25 +55,23 @@ export default async function BrokerCalendarPage({ searchParams }: { searchParam
         <Link href="/broker/book-group" className="inline-flex h-11 items-center brutal-btn bg-primary px-4 text-sm text-black">+ Tạo booking</Link>
       </div>
 
-      <Collapse title={`Hiển thị ${shown.length}/${facilities.length} cơ sở`} open={shown.length === 0}>
-        <div className="flex items-center justify-between gap-2 text-sm">
-          <span className="flex gap-3 underline">
-            <Link href={href(facilities.map((f) => f.id))}>Chọn tất cả</Link>
-            <Link href={href([])}>Bỏ chọn</Link>
-          </span>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          {facilities.map((f) => {
-            const on = selected.includes(f.id);
-            return (
-              <Link key={f.id} href={href(toggle(f.id))} aria-pressed={on}
-                className={`min-h-9 rounded-full border border-black px-3 text-sm leading-9 text-black ${on ? "bg-primary font-semibold" : "bg-white text-black/60 line-through hover:bg-muted"}`}>
-                {on ? "✓ " : ""}{f.name}
-              </Link>
-            );
-          })}
-        </div>
-      </Collapse>
+      {/* Danh sách cơ sở luôn hiện: màu ở đây là chú giải cho màu booking trên lịch. Bấm để ẩn / hiện. */}
+      <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Cơ sở hiển thị trên lịch">
+        {facilities.map((f) => {
+          const on = selected.includes(f.id);
+          return (
+            <Link key={f.id} href={href(toggle(f.id))} aria-pressed={on} style={on ? { backgroundColor: f.color } : undefined}
+              className={`inline-flex min-h-9 items-center gap-1.5 rounded-full border border-black px-3 text-sm text-black ${on ? "font-semibold" : "bg-white text-black/60 line-through hover:bg-muted"}`}>
+              {on ? "✓" : <span aria-hidden className="size-3 rounded-full border border-black" style={{ backgroundColor: f.color }} />}{f.name}
+            </Link>
+          );
+        })}
+        {facilities.length > 1 && (
+          <Link href={href(shown.length === facilities.length ? [] : facilities.map((f) => f.id))} className="text-sm underline">
+            {shown.length === facilities.length ? "Bỏ chọn" : "Chọn tất cả"}
+          </Link>
+        )}
+      </div>
 
       <MonthNav month={month} thisMonth={today.slice(0, 7)} href={(m) => href(selected, m)} view={view} viewHref={(v) => href(selected, month, v)} />
 
@@ -84,7 +83,7 @@ export default async function BrokerCalendarPage({ searchParams }: { searchParam
           </div>
           <ul className="grid gap-2 sm:grid-cols-2">
             {shown.map((f) => (
-              <li key={f.id}><Link href={bookOn(f, pick)} className={`flex min-h-11 items-center justify-between gap-2 brutal-btn px-3 text-sm text-black ${freeOn(f, pick) ? "bg-primary" : "bg-white"}`}>
+              <li key={f.id}><Link href={bookOn(f, pick)} style={freeOn(f, pick) ? { backgroundColor: f.color } : undefined} className="flex min-h-11 items-center justify-between gap-2 brutal-btn bg-white px-3 text-sm text-black">
                 {f.name}{!freeOn(f, pick) && <span className="text-xs text-black/60">đã có booking</span>}
               </Link></li>
             ))}
@@ -97,8 +96,7 @@ export default async function BrokerCalendarPage({ searchParams }: { searchParam
         : view === "grid"
         ? <MonthGrid month={month} today={today} newHref={shown.length === 1 ? (d) => bookOn(shown[0], d) : (d) => href(selected, month, view, d)} items={events.map((e, k) => {
             const busy = e.guestName === null;
-            const label = eventText(e, nameOf(e.facilityId));
-            return { id: `${e.facilityId}-${k}`, label, status: e.status, checkIn: e.checkIn, checkOut: e.checkOut, busy, href: busy ? undefined : `/broker/bookings/${e.bookingId}`, title: label };
+            return { id: `${e.facilityId}-${k}`, label: eventText(e, null), title: eventText(e, nameOf(e.facilityId)), color: colors.get(e.facilityId), status: e.status, checkIn: e.checkIn, checkOut: e.checkOut, busy, href: busy ? undefined : `/broker/bookings/${e.bookingId}` };
           })} />
         : <PropertyCalendar from={from} days={DAYS} today={today} facilities={shown} events={events} />}
     </div>

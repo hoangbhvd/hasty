@@ -6,6 +6,8 @@ export type GridItem = {
   id: string; label: string; status: string; checkIn: Date; checkOut: Date;
   /** Có href thì chip bấm được; không (lịch kín của người khác) thì chỉ hiện ô sọc. */
   href?: string; busy?: boolean; title?: string;
+  /** Màu nền riêng (màu cơ sở) thay cho màu theo trạng thái; đơn giữ phòng viền đứt. */
+  color?: string;
 };
 
 const DAY = 86_400_000;
@@ -91,8 +93,8 @@ export function MonthGrid({ month, today, items, newHref }: {
           {bars.map(({ it, a, b, start, end, lane }) => {
             const contFrom = a < start; // đã bắt đầu từ tuần/tháng trước
             const contTo = b > end;     // còn kéo dài sang sau
-            const cls = `z-[2] mx-px my-px flex min-w-0 items-center border border-black px-1 py-0.5 text-[10px] leading-tight text-black md:text-xs ${contFrom ? "rounded-l-none border-l-0" : "rounded-l"} ${contTo ? "rounded-r-none border-r-0" : "rounded-r"} ${it.busy ? "bg-cross-locked text-black/70" : STATUS_STYLE[it.status] ?? "bg-muted"} ${contFrom ? "font-medium" : "font-bold"}`;
-            const style = { gridColumn: `${start - w0 + 1} / ${end - w0 + 2}`, gridRow: lane + 2 };
+            const cls = `z-[2] mx-px my-px flex min-w-0 items-center border border-black px-1 py-0.5 text-[10px] leading-tight text-black md:text-xs ${contFrom ? "rounded-l-none border-l-0" : "rounded-l"} ${contTo ? "rounded-r-none border-r-0" : "rounded-r"} ${it.busy ? "bg-cross-locked text-black/70" : it.color ? "" : STATUS_STYLE[it.status] ?? "bg-muted"} ${it.color && it.status === "HOLDING" ? "border-dashed" : ""} ${contFrom ? "font-medium" : "font-bold"}`;
+            const style = { gridColumn: `${start - w0 + 1} / ${end - w0 + 2}`, gridRow: lane + 2, backgroundColor: it.color };
             // chữ xuống dòng, hàng tự cao lên để đọc đủ thông tin
             const text = <span className="min-w-0 whitespace-pre-line [overflow-wrap:anywhere]">{contFrom && "‹ "}{it.busy && "🔒 "}{it.label}{contTo && " ›"}</span>;
             return it.href

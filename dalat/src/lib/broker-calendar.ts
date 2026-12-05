@@ -3,7 +3,7 @@ import { calendarWhere } from "@/lib/availability";
 import { effectiveAccess } from "@/lib/staff";
 import { roomLabel } from "@/lib/room-label";
 import { isSolo, placeName } from "@/lib/rental-label";
-import { unitText, type CalUnit } from "@/lib/calendar-events";
+import { facilityColors, unitText, type CalUnit } from "@/lib/calendar-events";
 
 export type CalProperty = CalUnit & { name: string; kind: "EXTERNAL" | "LINKED" };
 export type CalBlock = {
@@ -40,6 +40,12 @@ export async function calendarProperties(brokerId: string): Promise<CalProperty[
     }),
   ]);
   return [...mine.map((p) => unit(p, "EXTERNAL")), ...linked.map((p) => unit(p, "LINKED"))];
+}
+
+/** Màu đại diện từng cơ sở CTV thấy được, gán theo ngày tạo cơ sở. */
+export async function brokerFacilityColors(facilityIds: string[]) {
+  const rows = await prisma.facility.findMany({ where: { id: { in: facilityIds } }, orderBy: [{ createdAt: "asc" }, { id: "asc" }], select: { id: true } });
+  return facilityColors(rows.map((r) => r.id));
 }
 
 /** Lịch chiếm của các homestay đã chọn. Booking của người khác chỉ hiện là "kín" (không tên khách, không id). */
