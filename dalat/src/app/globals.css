@@ -122,6 +122,21 @@
   h1, h2, h3, h4 {
     @apply font-bold tracking-tight;
   }
+
+  /* iOS Safari: ô ngày/giờ có bề rộng riêng, bỏ qua width:100% nên tràn khỏi khung */
+  input:where([type="date"], [type="time"], [type="datetime-local"], [type="month"]) {
+    -webkit-appearance: none;
+    appearance: none;
+    display: inline-flex;
+    align-items: center;
+    min-width: 0;
+    max-width: 100%;
+  }
+  input::-webkit-date-and-time-value {
+    min-height: 1.5em;
+    margin: 0;
+    text-align: left;
+  }
 }
 
 /* === GUMROAD / NEO-BRUTALISM UTILITIES === */
