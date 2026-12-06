@@ -39,8 +39,8 @@ export async function calendarProperties(brokerId: string): Promise<CalProperty[
   return [...mine.map((p) => unit(p, "EXTERNAL")), ...linked.map((p) => unit(p, "LINKED"))];
 }
 
-/** Màu đại diện từng cơ sở CTV thấy được, gán theo ngày tạo cơ sở. */
-export async function brokerFacilityColors(facilityIds: string[]) {
+/** Màu đại diện từng cơ sở trên lịch (CTV và chủ nhà), gán theo ngày tạo cơ sở. */
+export async function colorsOfFacilities(facilityIds: string[]) {
   const rows = await prisma.facility.findMany({ where: { id: { in: facilityIds } }, orderBy: [{ createdAt: "asc" }, { id: "asc" }], select: { id: true } });
   return facilityColors(rows.map((r) => r.id));
 }

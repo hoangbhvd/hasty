@@ -5,8 +5,8 @@ import { addDays, todayVn, toDateOnly } from "@/lib/format";
 import { parseMonth } from "@/lib/calendar-month";
 import { MonthNav } from "@/components/month-nav";
 import { MonthGrid } from "@/components/month-grid";
-import { Collapse } from "@/components/collapse";
-import { brokerFacilityColors, calendarBlocks, calendarProperties, parseSelected, selectedParam } from "@/lib/broker-calendar";
+import { FacilityFilter } from "@/components/facility-filter";
+import { colorsOfFacilities, calendarBlocks, calendarProperties, parseSelected, selectedParam } from "@/lib/broker-calendar";
 import { PropertyCalendar } from "@/components/property-calendar";
 
 export default async function BrokerCalendarPage({ searchParams }: { searchParams: Promise<{ p?: string; month?: string; view?: string; pick?: string }> }) {
@@ -26,7 +26,7 @@ export default async function BrokerCalendarPage({ searchParams }: { searchParam
   const { month, from, days: DAYS } = parseMonth(sp.month, today);
   const to = new Date(from.getTime() + DAYS * 86_400_000);
   const grouped = groupFacilities(all);
-  const colors = await brokerFacilityColors(grouped.map((f) => f.id));
+  const colors = await colorsOfFacilities(grouped.map((f) => f.id));
   const facilities = grouped.map((f) => ({ ...f, color: colors.get(f.id) ?? "#E5E5E0" }));
   const selected = parseSelected(sp.p, facilities);
   const shown = facilities.filter((f) => selected.includes(f.id));
@@ -47,7 +47,6 @@ export default async function BrokerCalendarPage({ searchParams }: { searchParam
     if (p) q.set("p", p);
     return `/broker/calendar?${q.toString()}`;
   };
-  const toggle = (id: string) => (selected.includes(id) ? selected.filter((x) => x !== id) : [...selected, id]);
 
   return (
     <div className="space-y-4">
@@ -56,25 +55,7 @@ export default async function BrokerCalendarPage({ searchParams }: { searchParam
         <Link href="/broker/book-group" className="inline-flex h-11 items-center brutal-btn bg-primary px-4 text-sm text-black">+ Tạo booking</Link>
       </div>
 
-      <Collapse title={`Hiển thị ${shown.length}/${facilities.length} cơ sở`} open={shown.length === 0}>
-        <div className="flex items-center justify-between gap-2 text-sm">
-          <span className="flex gap-3 underline">
-            <Link href={href(facilities.map((f) => f.id))}>Chọn tất cả</Link>
-            <Link href={href([])}>Bỏ chọn</Link>
-          </span>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          {facilities.map((f) => {
-            const on = selected.includes(f.id);
-            return (
-              <Link key={f.id} href={href(toggle(f.id))} aria-pressed={on} style={on ? { backgroundColor: f.color } : undefined}
-                className={`inline-flex min-h-9 items-center gap-1.5 rounded-full border border-black px-3 text-sm text-black ${on ? "font-semibold" : "bg-white text-black/60 line-through hover:bg-muted"}`}>
-                {on ? "✓" : <span aria-hidden className="size-3 rounded-full border border-black" style={{ backgroundColor: f.color }} />}{f.name}
-              </Link>
-            );
-          })}
-        </div>
-      </Collapse>
+      <FacilityFilter facilities={facilities} selected={selected} href={(ids) => href(ids)} />
 
       <MonthNav month={month} thisMonth={today.slice(0, 7)} href={(m) => href(selected, m)} view={view} viewHref={(v) => href(selected, month, v)} />
 
@@ -101,7 +82,7 @@ export default async function BrokerCalendarPage({ searchParams }: { searchParam
             const busy = e.guestName === null;
             return { id: `${e.facilityId}-${k}`, label: eventText(e, null), title: eventText(e, nameOf(e.facilityId)), color: colors.get(e.facilityId), status: e.status, checkIn: e.checkIn, checkOut: e.checkOut, busy, href: busy ? undefined : `/broker/bookings/${e.bookingId}` };
           })} />
-        : <PropertyCalendar from={from} days={DAYS} today={today} facilities={shown} events={events} newHref={(id, d) => bookOn(shown.find((f) => f.id === id)!, d)} />}
+        : <PropertyCalendar from={from} days={DAYS} today={today} facilities={shown} events={events} bookingHref={(id) => `/broker/bookings/${id}`} newHref={(id, d) => bookOn(shown.find((f) => f.id === id)!, d)} />}
     </div>
   );
 }

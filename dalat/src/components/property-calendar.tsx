@@ -12,9 +12,10 @@ const WD = ["CN", "T2", "T3", "T4", "T5", "T6", "T7"];
  * Có `newHref` thì mọi đêm từ hôm nay trở đi bấm + để tạo booking (đêm đã có booking: nút + ở góc ô).
  */
 export function PropertyCalendar({
-  from, days, today, facilities, events, newHref,
+  from, days, today, facilities, events, bookingHref, newHref,
 }: {
   from: Date; days: number; today: string; facilities: { id: string; name: string; color: string }[]; events: CalSource[];
+  bookingHref: (bookingId: string) => string;
   newHref?: (facilityId: string, date: string) => string;
 }) {
   const cols = Array.from({ length: days }, (_, i) => new Date(from.getTime() + i * DAY));
@@ -80,7 +81,7 @@ export function PropertyCalendar({
           const style = { gridColumn: col + lane, gridRow: `${start + 2} / ${end + 2}`, backgroundColor: f.color };
           return busy
             ? <div key={`${f.id}-${k}`} style={style} title={title} className={cls}>🔒 {text}</div>
-            : <Link key={`${f.id}-${k}`} href={`/broker/bookings/${e.bookingId}`} style={style} title={title} className={cls}>{text}</Link>;
+            : <Link key={`${f.id}-${k}`} href={bookingHref(e.bookingId!)} style={style} title={title} className={cls}>{text}</Link>;
         }))}
       </div>
     </div>
