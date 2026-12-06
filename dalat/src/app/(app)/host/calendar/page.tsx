@@ -52,6 +52,8 @@ export default async function HostCalendarPage({ searchParams }: { searchParams:
     checkIn: b.checkIn, checkOut: b.checkOut, roomIds: b.rooms.map((r) => r.roomId), text: eventText(sources[i], null),
   }));
 
+  const pendingLinks = await prisma.hostBrokerLink.count({ where: { hostId: user.id, status: "PENDING" } });
+
   const nav = (m: string, f = facility.id, v = view) => `/host/calendar?facility=${f}&month=${m}&view=${v}`;
   const only = facility.units.length === 1 ? `&propertyId=${facility.units[0].id}` : ""; // một căn thì chọn sẵn
   const create = `/host/bookings/new?facilityId=${facility.id}${only}`;
@@ -63,6 +65,12 @@ export default async function HostCalendarPage({ searchParams }: { searchParams:
           + Tạo booking
         </Link>
       </div>
+
+      {pendingLinks > 0 && (
+        <Link href="/host/partners" className="brutal-btn flex min-h-12 items-center justify-between gap-2 bg-secondary px-3 text-sm font-semibold text-black">
+          <span>🤝 {pendingLinks} cộng tác viên đang chờ bạn duyệt</span><span className="underline">Xem</span>
+        </Link>
+      )}
 
       {/* thu gọn như bên CTV; key theo cơ sở để chọn xong là tự đóng */}
       <Collapse key={facility.id} title={`Cơ sở: ${facility.name}`}>
@@ -83,6 +91,7 @@ export default async function HostCalendarPage({ searchParams }: { searchParams:
             return { id: e.bookingId!, label: eventText(e, null), title: eventText(e, facility.name), status: e.status, checkIn: e.checkIn, checkOut: e.checkOut, href: `/host/bookings/${e.bookingId}` };
           })} />
         : <Gantt from={from} days={DAYS} today={today} bookings={gantt}
+            newHref={(propertyId, roomId, d) => `/host/bookings/new?facilityId=${facility.id}&propertyId=${propertyId}${roomId ? `&type=ROOMS&rooms=${roomId}` : ""}&checkIn=${d}&checkOut=${addDays(d, 1)}`}
             units={properties.filter((p) => unitOf.has(p.id)).map((p) => ({ id: p.id, name: p.name, rooms: p.allowIndividualRooms ? p.rooms.map((r) => ({ id: r.id, name: r.name })) : [] }))} />}
 
       <section className="space-y-2">

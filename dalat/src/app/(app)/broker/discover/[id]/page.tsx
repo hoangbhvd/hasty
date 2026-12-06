@@ -19,7 +19,7 @@ export default async function DiscoverDetailPage({ params }: { params: Promise<{
   return (
     <div className="max-w-2xl space-y-4">
       <div>
-        <Link href="/broker/discover" className="text-sm text-muted-foreground">← Khám phá Homestay</Link>
+        <Link href="/broker/discover" className="text-sm text-muted-foreground">← Tìm cơ sở</Link>
         <h1 className="text-2xl font-semibold">{p.name}</h1>
         <p className="text-sm text-muted-foreground">Chủ nhà: {p.hostName}</p>
       </div>

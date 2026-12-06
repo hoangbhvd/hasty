@@ -74,6 +74,12 @@ export async function deleteFacility(o: Owner, id: string) {
   await prisma.facility.delete({ where: { id } });
 }
 
+/** Chủ nhà bật / tắt việc CTV nhìn thấy cơ sở trong danh sách tìm cơ sở (áp cho mọi căn của cơ sở). */
+export async function setFacilityPublic(hostId: string, id: string, on: boolean) {
+  await own(hostId, id);
+  await prisma.property.updateMany({ where: { facilityId: id, ...propsOf(hostId) }, data: { isPublicDirectory: on } });
+}
+
 /** Dữ liệu ghi vào một căn thuộc cơ sở `id` (khi tạo hoặc sửa căn). */
 export async function facilityFor(o: Owner, id: string, input: SharedInput) {
   const f = await own(o, id);

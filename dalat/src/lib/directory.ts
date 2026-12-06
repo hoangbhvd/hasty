@@ -5,7 +5,7 @@ import type { Prisma } from "@/generated/prisma/client";
 
 export type LinkState = "NONE" | "PENDING" | "APPROVED" | "REJECTED" | "BLOCKED";
 export type DirectoryItem = {
-  id: string; name: string; cover: string | null; images: string[]; area: string; distanceKm: number | null; roadAccess: string;
+  id: string; facilityId: string; facilityName: string; name: string; cover: string | null; images: string[]; area: string; distanceKm: number | null; roadAccess: string;
   capacity: number; roomCount: number; allowWhole: boolean; allowRooms: boolean;
   amenities: { bbQ?: boolean; ac?: boolean; pet_friendly?: boolean; karaoke?: boolean; views?: string[] };
   priceRange: string | null; hostId: string; hostName: string; link: LinkState;
@@ -13,6 +13,20 @@ export type DirectoryItem = {
 export type DirectoryFilter = { area?: string; road?: string; mode?: "whole" | "rooms"; bbq?: boolean; ac?: boolean; pet?: boolean; karaoke?: boolean };
 
 const ROAD_ORDER = ["MOTORBIKE", "CAR_7", "CAR_16", "BUS_29"] as const;
+
+/** Tên cơ sở cho người chưa liên kết: cơ sở đặt tên bằng địa chỉ thì thay bằng tên căn để không lộ địa chỉ. */
+function publicName(p: { name: string; address: string | null; facility: { name: string; address: string | null } | null }) {
+  const norm = (s?: string | null) => s?.trim().toLowerCase() || null;
+  const n = norm(p.facility?.name);
+  return !n || n === norm(p.facility?.address) || n === norm(p.address) ? p.name : p.facility!.name;
+}
+
+/** Gom các căn thành cơ sở (giữ thứ tự xuất hiện). */
+export function groupDirectory(items: DirectoryItem[]): DirectoryItem[][] {
+  const map = new Map<string, DirectoryItem[]>();
+  for (const p of items) map.set(p.facilityId, [...(map.get(p.facilityId) ?? []), p]);
+  return [...map.values()].sort((a, b) => a[0].facilityName.localeCompare(b[0].facilityName, "vi"));
+}
 
 export async function listDirectory(brokerId: string, f: DirectoryFilter = {}): Promise<DirectoryItem[]> {
   const and: Prisma.PropertyWhereInput[] = [];
@@ -26,7 +40,7 @@ export async function listDirectory(brokerId: string, f: DirectoryFilter = {}): 
   if (f.pet) and.push({ amenities: { path: ["pet_friendly"], equals: true } });
   if (f.karaoke) and.push({ amenities: { path: ["karaoke"], equals: true } });
 
-  // select tường minh: không bao giờ lấy giá Net, địa chỉ, SĐT, link bản đồ…
+  // select tường minh: không bao giờ trả ra giá Net, địa chỉ, SĐT, link bản đồ…
   const props = await prisma.property.findMany({
     where: { sourceType: "HOST_MANAGED", isPublicDirectory: true, hostId: { not: brokerId }, AND: and },
     orderBy: { name: "asc" },
@@ -34,6 +48,8 @@ export async function listDirectory(brokerId: string, f: DirectoryFilter = {}): 
       id: true, name: true, coverImageUrl: true, area: true, distanceToMarketKm: true, roadAccess: true,
       allowWholeUnit: true, allowIndividualRooms: true, amenities: true, publicPriceRange: true, hostId: true,
       host: { select: { fullName: true } },
+      address: true, // chỉ để lọc tên cơ sở, không trả ra ngoài
+      facility: { select: { id: true, name: true, address: true } },
       rooms: { select: { maxGuests: true } },
       media: { where: { mediaType: "IMAGE", roomId: null }, orderBy: { sortOrder: "asc" }, take: 5, select: { url: true } },
     },
@@ -41,7 +57,7 @@ export async function listDirectory(brokerId: string, f: DirectoryFilter = {}): 
   const links = await prisma.hostBrokerLink.findMany({ where: { brokerId, hostId: { in: [...new Set(props.flatMap((p) => (p.hostId ? [p.hostId] : [])))] } }, select: { hostId: true, status: true } });
   const state = new Map(links.map((l) => [l.hostId, l.status as LinkState]));
   return props.map((p) => ({
-    id: p.id, name: p.name, cover: p.coverImageUrl, images: p.media.map((m) => m.url), area: p.area, distanceKm: p.distanceToMarketKm, roadAccess: p.roadAccess,
+    id: p.id, facilityId: p.facility?.id ?? p.id, facilityName: publicName(p), name: p.name, cover: p.coverImageUrl, images: p.media.map((m) => m.url), area: p.area, distanceKm: p.distanceToMarketKm, roadAccess: p.roadAccess,
     capacity: p.rooms.reduce((s, r) => s + r.maxGuests, 0), roomCount: p.rooms.length, allowWhole: p.allowWholeUnit, allowRooms: p.allowIndividualRooms,
     amenities: (p.amenities ?? {}) as DirectoryItem["amenities"], priceRange: p.publicPriceRange, hostId: p.hostId ?? "", hostName: p.host?.fullName ?? "",
     link: state.get(p.hostId ?? "") ?? "NONE",

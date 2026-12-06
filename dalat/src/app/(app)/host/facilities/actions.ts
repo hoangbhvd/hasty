@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireUser } from "@/lib/session";
-import { deleteFacility, FacilityError, moveProperty, saveFacility, type Owner } from "@/lib/facilities";
+import { deleteFacility, FacilityError, moveProperty, saveFacility, setFacilityPublic, type Owner } from "@/lib/facilities";
 import { AreaEnum, optPhone, optText, optUrl } from "@/lib/validators";
 import { normalizePhone } from "@/lib/phone";
 import type { FormState } from "@/app/(auth)/actions";
@@ -51,4 +51,9 @@ export async function movePropertyAction(as: As, propertyId: string, _: FormStat
 
 export async function deleteFacilityAction(as: As, id: string): Promise<{ error?: string }> {
   return (await run(as, (o) => deleteFacility(o, id))) ?? {};
+}
+
+export async function setFacilityPublicAction(id: string, on: boolean): Promise<{ error?: string }> {
+  if (!z.uuid().safeParse(id).success) return { error: "Không hợp lệ" };
+  return (await run("host", (o) => setFacilityPublic(o as string, id, on === true))) ?? {};
 }

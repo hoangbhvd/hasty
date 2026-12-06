@@ -4,12 +4,14 @@ import { Collapse } from "@/components/collapse";
 import { requireUser } from "@/lib/session";
 import { hostOverview } from "@/lib/overview";
 import { Kpi } from "@/components/finance-ui";
+import { PendingList, pendingRequests } from "@/components/pending-list";
 import { MiniBookings, QuickLinks, Section, TodoGrid } from "@/components/overview-ui";
 
 export default async function HostOverviewPage() {
   const user = await requireUser();
   const o = await hostOverview(user.id);
   const t = o.todo;
+  const requests = await pendingRequests(user.id);
   const propertyCount = await prisma.property.count({ where: { sourceType: "HOST_MANAGED", hostId: user.id } });
 
   return (
@@ -33,15 +35,21 @@ export default async function HostOverviewPage() {
         </section>
       )}
 
-      <Section title="Cần xử lý">
+      {requests.length > 0 && (
+        <Section title={`Cộng tác viên xin cộng tác (${requests.length})`} hint="Chấp nhận thì họ thấy lịch các cơ sở của bạn">
+          <PendingList requests={requests} />
+        </Section>
+      )}
+
+      {/* đã có yêu cầu CTV ở trên thì không báo "không có việc gấp" */}
+      {(requests.length === 0 || t.holdRequests + t.urgentRequests + t.pendingTx + t.unread > 0) && <Section title="Cần xử lý">
         <TodoGrid items={[
           { href: "/host/chat", count: t.holdRequests, label: "Yêu cầu giữ phòng chờ bạn duyệt", hint: "Mở chat để đồng ý hoặc từ chối" },
-          { href: "/host/partners", count: t.pendingLinks, label: "CTV chờ bạn duyệt" },
           { href: "/host/requests", count: t.urgentRequests, label: "Tìm phòng gấp phù hợp căn của bạn" },
           { href: t.pendingTxBookingId ? `/host/bookings/${t.pendingTxBookingId}` : "/host/finance", count: t.pendingTx, label: "Giao dịch chờ xác nhận đã nhận tiền", hint: t.pendingTxBookingId ? "Mở booking để xác nhận" : "Nhiều booking — xem mục Tài chính" },
           { href: "/host/chat", count: t.unread, label: "Tin nhắn chưa đọc" },
         ]} />
-      </Section>
+      </Section>}
 
       <Section title="Hôm nay" hint="Khách đến / đi">
         <div className="grid gap-4 lg:grid-cols-2">

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { toDateOnly } from "@/lib/format";
 import { eventText, type CalSource } from "@/lib/calendar-events";
+import { AddCell, AddCorner } from "@/components/add-cell";
 
 const DAY = 86_400_000;
 const WD = ["CN", "T2", "T3", "T4", "T5", "T6", "T7"];
@@ -8,10 +9,14 @@ const WD = ["CN", "T2", "T3", "T4", "T5", "T6", "T7"];
 /**
  * Lịch dạng cột: hàng = ngày (đêm), cột = cơ sở. Cơ sở có nhiều booking cùng đêm thì cột chia làn.
  * Booking nhiều đêm là 1 khối liền; ô tự cao lên để đọc đủ thông tin.
+ * Có `newHref` thì mọi đêm từ hôm nay trở đi bấm + để tạo booking (đêm đã có booking: nút + ở góc ô).
  */
 export function PropertyCalendar({
-  from, days, today, facilities, events,
-}: { from: Date; days: number; today: string; facilities: { id: string; name: string; color: string }[]; events: CalSource[] }) {
+  from, days, today, facilities, events, newHref,
+}: {
+  from: Date; days: number; today: string; facilities: { id: string; name: string; color: string }[]; events: CalSource[];
+  newHref?: (facilityId: string, date: string) => string;
+}) {
   const cols = Array.from({ length: days }, (_, i) => new Date(from.getTime() + i * DAY));
   const idx = (d: Date) => Math.round((d.getTime() - from.getTime()) / DAY);
 
@@ -50,9 +55,19 @@ export function PropertyCalendar({
               >
                 <span>{WD[c.getUTCDay()]}</span><span>{s.slice(8)}/{s.slice(5, 7)}</span>
               </div>
-              {layout.map(({ f, col, span }) => (
-                <div key={f.id} style={{ gridColumn: `${col} / span ${span}`, gridRow: i + 2 }} className={`border-b border-r border-black/15 ${weekend ? "bg-secondary/15" : ""}`} />
-              ))}
+              {layout.map(({ f, col, span, placed }) => {
+                const style = { gridColumn: `${col} / span ${span}`, gridRow: i + 2 };
+          const cls = `border-b border-r border-black/15 ${weekend ? "bg-secondary/15" : ""}`;
+                if (!newHref || s < today) return <div key={f.id} style={style} className={cls} />;
+                const taken = placed.some((x) => x.start <= i && i < x.end);
+                if (!taken) return <AddCell key={f.id} href={newHref(f.id, s)} date={s} where={f.name} style={style} className={cls} />;
+                return (
+                  <div key={f.id} className="contents">
+                    <div style={style} className={cls} />
+                    <AddCorner href={newHref(f.id, s)} date={s} where={f.name} style={style} />
+                  </div>
+                );
+              })}
             </div>
           );
         })}
@@ -60,7 +75,8 @@ export function PropertyCalendar({
           const busy = e.guestName === null;
           const text = eventText(e, null);
           const title = eventText(e, f.name);
-          const cls = `z-[1] m-px min-w-0 rounded border border-black px-1.5 py-1 text-xs font-semibold whitespace-pre-line text-black [overflow-wrap:anywhere] ${busy ? "bg-cross-locked font-medium text-black/70" : e.status === "HOLDING" ? "border-dashed" : ""}`;
+          const room = newHref && toDateOnly(cols[end - 1]) >= today ? "pr-6" : "pr-1.5"; // chừa chỗ cho nút +
+          const cls = `${room} z-[1] m-px min-w-0 rounded border border-black py-1 pl-1.5 text-xs font-semibold whitespace-pre-line text-black [overflow-wrap:anywhere] ${busy ? "bg-cross-locked font-medium text-black/70" : e.status === "HOLDING" ? "border-dashed" : ""}`;
           const style = { gridColumn: col + lane, gridRow: `${start + 2} / ${end + 2}`, backgroundColor: f.color };
           return busy
             ? <div key={`${f.id}-${k}`} style={style} title={title} className={cls}>🔒 {text}</div>

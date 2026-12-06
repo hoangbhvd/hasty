@@ -17,7 +17,7 @@ export default async function BrokerCalendarPage({ searchParams }: { searchParam
     return (
       <div className="space-y-2">
         <h1 className="text-2xl font-semibold">Lịch</h1>
-        <p className="text-muted-foreground">Chưa có homestay nào để hiển thị. <Link className="underline" href="/broker/properties">Thêm homestay</Link> hoặc liên kết với chủ nhà.</p>
+        <p className="text-muted-foreground">Chưa có homestay nào để hiển thị. <Link className="underline" href="/broker/properties">Thêm homestay</Link> hoặc <Link className="underline" href="/broker/discover">tìm cơ sở để cộng tác</Link>.</p>
       </div>
     );
   }
@@ -101,7 +101,7 @@ export default async function BrokerCalendarPage({ searchParams }: { searchParam
             const busy = e.guestName === null;
             return { id: `${e.facilityId}-${k}`, label: eventText(e, null), title: eventText(e, nameOf(e.facilityId)), color: colors.get(e.facilityId), status: e.status, checkIn: e.checkIn, checkOut: e.checkOut, busy, href: busy ? undefined : `/broker/bookings/${e.bookingId}` };
           })} />
-        : <PropertyCalendar from={from} days={DAYS} today={today} facilities={shown} events={events} />}
+        : <PropertyCalendar from={from} days={DAYS} today={today} facilities={shown} events={events} newHref={(id, d) => bookOn(shown.find((f) => f.id === id)!, d)} />}
     </div>
   );
 }

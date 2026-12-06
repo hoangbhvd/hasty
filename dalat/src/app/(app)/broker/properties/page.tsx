@@ -48,6 +48,8 @@ export default async function BrokerPropertiesPage() {
         <AddExternalButton facilities={options} />
       </div>
 
+      <Link href="/broker/discover" className="brutal-btn flex min-h-12 items-center justify-center bg-primary px-4 text-sm font-semibold text-black">🤝 Tìm cơ sở để xin cộng tác</Link>
+
       <section className="space-y-3">
         <h2 className="font-semibold">Của tôi (ngoài hệ thống)</h2>
         {facilities.length === 0 && <p className="text-sm text-muted-foreground">Chưa có homestay ngoài nào.</p>}

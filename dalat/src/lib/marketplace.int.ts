@@ -6,6 +6,7 @@ import { prisma } from "./db";
 import { listDirectory, getDirectoryItem } from "./directory";
 import { LinkError, cancelRequest, requestCollab, respondRequest } from "./links";
 import { brokerTrust } from "./broker-trust";
+import { FacilityError, setFacilityPublic } from "./facilities";
 
 const tag = `mk${Date.now()}`;
 let host: string, broker: string, other: string, pubId: string, hiddenId: string, extId: string;
@@ -106,4 +107,17 @@ test("Hồ sơ uy tín: chỉ đơn HOST_MANAGED CHECKED_OUT; đơn tự nhập 
   await prisma.transaction.create({ data: { bookingId: c.id, payerRole: "GUEST", receiverRole: "HOST", amount: 100, txType: "DEPOSIT", status: "CONFIRMED" } });
   const t2 = await brokerTrust(other);
   assert.equal(t2.cancelledAfterConfirm, 1); assert.equal(t2.score, 26 - 15); assert.equal(t2.completionRate, 2 / 3);
+});
+
+test("Chủ nhà ẩn / hiện cơ sở với CTV; tên cơ sở trùng địa chỉ không bị lộ", async () => {
+  const { facilityId } = await prisma.property.findUniqueOrThrow({ where: { id: pubId } });
+  await assert.rejects(setFacilityPublic(other, facilityId!, false), FacilityError); // không phải chủ
+  await setFacilityPublic(host, facilityId!, false);
+  assert.equal(await getDirectoryItem(broker, pubId), null);
+  await setFacilityPublic(host, facilityId!, true);
+  assert.ok(await getDirectoryItem(broker, pubId));
+  await prisma.facility.update({ where: { id: facilityId! }, data: { name: "Hẻm bí mật 12", address: "Hẻm bí mật 12" } });
+  const item = await getDirectoryItem(broker, pubId);
+  assert.equal(item?.facilityName, `${tag}-pub`);
+  assert.ok(!JSON.stringify(item).includes("Hẻm bí mật"));
 });

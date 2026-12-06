@@ -29,7 +29,7 @@ export const NAV: Record<Mode, NavItem[]> = {
     { href: "/broker/chat", label: "Chat", icon: MessageCircle, ready: true, badge: "chat" },
     { href: "/broker/availability", label: "Lịch trống", icon: Grid3x3, ready: true },
     // tạm ẩn: "Tìm phòng" (/broker/search) và "Tìm gấp" (/broker/requests)
-    { href: "/broker/discover", label: "Khám phá", icon: Compass, ready: true },
+    { href: "/broker/discover", label: "Tìm cơ sở", icon: Compass, ready: true },
     { href: "/broker/finance", label: "Hoa hồng", icon: Wallet, ready: true },
   ],
 };

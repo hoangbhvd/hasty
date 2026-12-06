@@ -108,7 +108,7 @@ export function PropertyForm({
         </Field>
       </Collapse>
       <Collapse title="Hiển thị cho CTV" hint="Khoảng giá tham khảo, cho CTV xin cộng tác">
-        <Check name="isPublicDirectory" label="Hiển thị căn này trong “Khám phá Homestay” để CTV xin cộng tác" defaultChecked={defaults.isPublicDirectory ?? true} />
+        <Check name="isPublicDirectory" label="Cho cộng tác viên thấy căn này trong “Tìm cơ sở” để xin cộng tác" defaultChecked={defaults.isPublicDirectory ?? true} />
         <Field label="Khoảng giá tham khảo (hiện cho CTV chưa kết nối, không lộ giá Net)" htmlFor="publicPriceRange">
           <Input id="publicPriceRange" name="publicPriceRange" defaultValue={defaults.publicPriceRange ?? ""} maxLength={60} placeholder="2.000k - 3.500k/đêm" className="h-11 text-base" />
         </Field>

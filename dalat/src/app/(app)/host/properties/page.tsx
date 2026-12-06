@@ -6,7 +6,7 @@ import { requireUser } from "@/lib/session";
 import { formatVnd } from "@/lib/format";
 import { FacilityForm } from "@/components/facility-forms";
 import { ActionButton } from "@/components/action-button";
-import { deleteFacilityAction } from "../facilities/actions";
+import { deleteFacilityAction, setFacilityPublicAction } from "../facilities/actions";
 
 export default async function HostPropertiesPage() {
   const user = await requireUser();
@@ -60,6 +60,7 @@ export default async function HostPropertiesPage() {
               ))}
             </ul>
           )}
+          {f.properties.length > 0 && <Visibility id={f.id} shown={f.properties.filter((p) => p.isPublicDirectory).length} total={f.properties.length} />}
           <Link href={`/host/facilities/${f.id}/template`} className="block text-sm font-medium underline">Mẫu phiếu xác nhận</Link>
           <details>
             <summary className="cursor-pointer text-sm font-medium underline">Sửa cơ sở</summary>
@@ -74,6 +75,22 @@ export default async function HostPropertiesPage() {
         <summary className="cursor-pointer font-semibold">+ Thêm cơ sở mới (địa chỉ khác)</summary>
         <div className="mt-3"><FacilityForm /></div>
       </details>
+    </div>
+  );
+}
+
+/** Cho cộng tác viên thấy cơ sở trong danh sách "Tìm cơ sở" để xin cộng tác. */
+function Visibility({ id, shown, total }: { id: string; shown: number; total: number }) {
+  const on = shown > 0;
+  return (
+    <div className={`flex flex-wrap items-center justify-between gap-2 rounded border border-black p-3 ${on ? "bg-status-confirmed-bg" : "bg-muted"}`}>
+      <div className="min-w-0 flex-1">
+        <p className="text-sm font-semibold">{on ? "👁 Cộng tác viên đang thấy cơ sở này" : "🙈 Đang ẩn với cộng tác viên"}</p>
+        <p className="text-xs text-black/60">
+          {on ? `${shown < total ? `Hiện ${shown}/${total} căn. ` : ""}Họ chỉ thấy thông tin cơ bản và gửi yêu cầu cộng tác để bạn duyệt.` : "Cộng tác viên chưa liên kết không tìm thấy cơ sở này."}
+        </p>
+      </div>
+      <ActionButton action={setFacilityPublicAction.bind(null, id, !on)} className="h-11">{on ? "Ẩn đi" : "Cho CTV thấy"}</ActionButton>
     </div>
   );
 }

@@ -15,7 +15,7 @@ export default async function BrokerOverviewPage() {
         <p className="text-sm text-muted-foreground first-letter:uppercase">{o.label}</p>
       </div>
 
-      <QuickLinks links={[{ href: "/broker/bookings", label: "Booking của tôi", primary: true }]} />
+      <QuickLinks links={[{ href: "/broker/bookings", label: "Booking của tôi", primary: true }, { href: "/broker/discover", label: "Tìm cơ sở cộng tác" }]} />
 
       <Section title="Cần xử lý">
         <TodoGrid items={[
