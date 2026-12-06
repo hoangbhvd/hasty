@@ -36,7 +36,7 @@ export default async function HostOverviewPage() {
       )}
 
       {requests.length > 0 && (
-        <Section title={`Cộng tác viên xin cộng tác (${requests.length})`} hint="Chấp nhận thì họ thấy lịch các cơ sở của bạn">
+        <Section title={`Yêu cầu cộng tác (${requests.length})`} hint="Duyệt riêng từng cơ sở">
           <PendingList requests={requests} />
         </Section>
       )}

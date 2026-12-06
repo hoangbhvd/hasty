@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { cancelCollabAction, requestCollabAction } from "@/app/(app)/broker/discover/actions";
 import type { LinkState } from "@/lib/directory";
 
-function RequestForm({ hostId, onDone }: { hostId: string; onDone: () => void }) {
+function RequestForm({ facilityId, onDone }: { facilityId: string; onDone: () => void }) {
   const router = useRouter();
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
@@ -19,7 +19,7 @@ function RequestForm({ hostId, onDone }: { hostId: string; onDone: () => void })
       onSubmit={async (e) => {
         e.preventDefault();
         setBusy(true); setError(undefined);
-        const r = await requestCollabAction(hostId, note);
+        const r = await requestCollabAction(facilityId, note);
         setBusy(false);
         if (r.error) return setError(r.error);
         router.refresh(); onDone();
@@ -34,20 +34,20 @@ function RequestForm({ hostId, onDone }: { hostId: string; onDone: () => void })
 }
 
 /** Nút theo trạng thái liên kết: Xin cộng tác / Đang chờ duyệt (huỷ được) / Đã duyệt / Bị từ chối (xin lại) / Bị chặn. */
-export function CollabButton({ hostId, link }: { hostId: string; link: LinkState }) {
+export function CollabButton({ hostId, facilityId, link }: { hostId: string; facilityId: string; link: LinkState }) {
   if (link === "APPROVED") return <span className="inline-flex h-11 items-center rounded border border-black bg-secondary px-3 text-sm font-semibold">✅ Đã cộng tác</span>;
   if (link === "BLOCKED") return <span className="inline-flex h-11 items-center px-3 text-sm text-muted-foreground">Không thể gửi yêu cầu</span>;
   if (link === "PENDING") {
     return (
       <span className="inline-flex flex-wrap items-center gap-2">
         <span className="inline-flex h-11 items-center rounded border border-black bg-muted px-3 text-sm font-semibold">⏳ Đang chờ duyệt</span>
-        <ActionButton action={() => cancelCollabAction(hostId)} confirm="Huỷ yêu cầu cộng tác?" className="h-11">Huỷ yêu cầu</ActionButton>
+        <ActionButton action={() => cancelCollabAction(hostId, facilityId)} confirm="Huỷ yêu cầu cộng tác?" className="h-11">Huỷ yêu cầu</ActionButton>
       </span>
     );
   }
   return (
-    <Modal trigger={link === "REJECTED" ? "Xin cộng tác lại" : "Xin cộng tác"} title="Xin cộng tác với chủ nhà">
-      {(close) => <RequestForm hostId={hostId} onDone={close} />}
+    <Modal trigger={link === "REJECTED" ? "Xin cộng tác lại" : "Xin cộng tác"} title="Xin cộng tác ở cơ sở này">
+      {(close) => <RequestForm facilityId={facilityId} onDone={close} />}
     </Modal>
   );
 }

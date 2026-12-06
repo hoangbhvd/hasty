@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { splitNightly, splitTotal } from "@/lib/split";
-import { effectiveAccess, staffMay } from "@/lib/staff";
+import { effectiveAccess, LINK_SCOPE, staffMay } from "@/lib/staff";
 import { prisma } from "@/lib/db";
 import { Prisma } from "@/generated/prisma/client";
 import { occupyingWhere, roomsAvailable, wholeUnitAvailable, type OccupyingBooking } from "@/lib/availability";
@@ -110,10 +110,11 @@ async function createInTx(tx: Prisma.TransactionClient, input: CreateInput, grou
         if (property.createdByBrokerId !== input.actorId) throw new BookingError("Không có quyền với căn này");
       } else {
         const link = await tx.hostBrokerLink.findFirst({
-          where: { hostId: property.hostId!, brokerId: input.actorId, status: "APPROVED" },
+          where: { hostId: property.hostId!, brokerId: input.actorId, status: "APPROVED" }, include: LINK_SCOPE,
         });
         if (!link) throw new BookingError("Bạn chưa được chủ nhà duyệt làm CTV của căn này");
         const eff = effectiveAccess(link, property.id);
+        if (eff.none && eff.role !== "CARETAKER") throw new BookingError("Bạn chưa được chủ nhà duyệt cộng tác ở cơ sở này");
         if (eff.role === "CARETAKER") throw new BookingError("Quản gia không tạo booking");
         // CTV thường phải giữ phòng 30 phút; chốt ngay chỉ dành cho Co-host hoặc CTV được chủ nhà bật "đặt ngay"
         if (input.mode === "CONFIRM" && !eff.instant) throw new BookingError("Bạn cần giữ phòng 30 phút (chủ nhà chưa bật đặt ngay cho bạn)");
@@ -266,7 +267,7 @@ async function transitionInTx(tx: Prisma.TransactionClient, actorId: string, boo
     let allowed = b && (b.hostId === actorId || b.brokerId === actorId || b.property.createdByBrokerId === actorId);
     if (b && !allowed && b.property.sourceType === "HOST_MANAGED" && b.property.hostId) {
       // Co-host / Quản gia của chủ nhà (chỉ ở các căn được chỉ định) làm được các thao tác trong quyền của vai trò
-      const link = await tx.hostBrokerLink.findFirst({ where: { hostId: b.property.hostId, brokerId: actorId, status: "APPROVED" } });
+      const link = await tx.hostBrokerLink.findFirst({ where: { hostId: b.property.hostId, brokerId: actorId, status: "APPROVED" }, include: LINK_SCOPE });
       if (link) { const eff = effectiveAccess(link, b.propertyId); allowed = !eff.none && staffMay(eff.role, action); }
     }
     if (!b || !allowed) throw new BookingError("Không tìm thấy booking");
@@ -343,7 +344,7 @@ export async function markCleaned(actorId: string, bookingId: string) {
   if (!b) throw new BookingError("Không tìm thấy booking");
   let ok = b.hostId === actorId;
   if (!ok && b.property.sourceType === "HOST_MANAGED" && b.property.hostId) {
-    const link = await prisma.hostBrokerLink.findFirst({ where: { hostId: b.property.hostId, brokerId: actorId, status: "APPROVED" } });
+    const link = await prisma.hostBrokerLink.findFirst({ where: { hostId: b.property.hostId, brokerId: actorId, status: "APPROVED" }, include: LINK_SCOPE });
     if (link) { const eff = effectiveAccess(link, b.propertyId); ok = !eff.none && staffMay(eff.role, "CLEAN"); }
   }
   if (!ok) throw new BookingError("Không tìm thấy booking");

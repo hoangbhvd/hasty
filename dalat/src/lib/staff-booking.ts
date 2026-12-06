@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/db";
-import { effectiveAccess } from "@/lib/staff";
+import { effectiveAccess, LINK_SCOPE } from "@/lib/staff";
 
 /** Co-host xem chi tiết booking của người khác ở căn được giao. Không có công nợ, giao dịch; Net chỉ khi chủ nhà bật. */
 export async function coHostBookingView(userId: string, bookingId: string) {
@@ -12,7 +12,7 @@ export async function coHostBookingView(userId: string, bookingId: string) {
     },
   });
   if (!b || b.property.sourceType !== "HOST_MANAGED" || !b.property.hostId) return null;
-  const link = await prisma.hostBrokerLink.findFirst({ where: { hostId: b.property.hostId, brokerId: userId, status: "APPROVED" } });
+  const link = await prisma.hostBrokerLink.findFirst({ where: { hostId: b.property.hostId, brokerId: userId, status: "APPROVED" }, include: LINK_SCOPE });
   if (!link) return null;
   const eff = effectiveAccess(link, b.propertyId);
   if (eff.none || eff.role !== "CO_HOST") return null;

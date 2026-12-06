@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/db";
 import { calendarWhere } from "@/lib/availability";
-import { effectiveAccess } from "@/lib/staff";
+import { brokerSees, effectiveAccess, LINK_SCOPE } from "@/lib/staff";
 import { roomLabel } from "@/lib/room-label";
 import { isSolo, placeName } from "@/lib/rental-label";
 import { facilityColors, unitText, type CalUnit } from "@/lib/calendar-events";
@@ -34,10 +34,7 @@ const unit = (p: Row, kind: CalProperty["kind"]): CalProperty => ({
 export async function calendarProperties(brokerId: string): Promise<CalProperty[]> {
   const [mine, linked] = await Promise.all([
     prisma.property.findMany({ where: { sourceType: "BROKER_EXTERNAL", createdByBrokerId: brokerId }, orderBy: { name: "asc" }, select: SELECT }),
-    prisma.property.findMany({
-      where: { sourceType: "HOST_MANAGED", host: { hostLinks: { some: { brokerId, status: "APPROVED", accessRole: { not: "CARETAKER" } } } } },
-      orderBy: { name: "asc" }, select: SELECT,
-    }),
+    prisma.property.findMany({ where: brokerSees(brokerId), orderBy: { name: "asc" }, select: SELECT }),
   ]);
   return [...mine.map((p) => unit(p, "EXTERNAL")), ...linked.map((p) => unit(p, "LINKED"))];
 }
@@ -55,7 +52,7 @@ export async function calendarBlocks(brokerId: string, propertyIds: string[], fr
   const ids = propertyIds.filter((id) => units.has(id));
   if (ids.length === 0) return [];
   // Căn mà CTV là Co-host (trong phạm vi được giao): thấy tên + SĐT khách của mọi booking
-  const links = await prisma.hostBrokerLink.findMany({ where: { brokerId, status: "APPROVED" } });
+  const links = await prisma.hostBrokerLink.findMany({ where: { brokerId, status: "APPROVED" }, include: LINK_SCOPE });
   const props = await prisma.property.findMany({ where: { id: { in: ids }, sourceType: "HOST_MANAGED" }, select: { id: true, hostId: true } });
   const coHost = new Set(props.filter((p) => {
     const l = links.find((x) => x.hostId === p.hostId);

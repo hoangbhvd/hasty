@@ -227,6 +227,9 @@ model HostBrokerLink {
   coHostSeesNet Boolean    @default(false) @map("co_host_sees_net")
   /// null = áp dụng cho mọi căn của chủ nhà; có danh sách id = chỉ các căn đó (cho CO_HOST / CARETAKER)
   assignedPropertyIds Json?  @map("assigned_property_ids")
+  /// true: cộng tác ở mọi cơ sở (kể cả thêm sau); false: chỉ những cơ sở được duyệt riêng (bảng facility_access)
+  allFacilities Boolean  @default(true) @map("all_facilities")
+  facilities  FacilityAccess[]
   host        User       @relation("LinkHost", fields: [hostId], references: [id])
   broker      User       @relation("LinkBroker", fields: [brokerId], references: [id])
 
@@ -254,9 +257,28 @@ model Facility {
   createdAt         DateTime @default(now()) @map("created_at")
 
   properties Property[]
+  access     FacilityAccess[]
 
   @@index([hostId])
   @@map("facilities")
+}
+
+/// Yêu cầu / quyền cộng tác của một CTV ở MỘT cơ sở (chủ nhà duyệt riêng từng cơ sở)
+model FacilityAccess {
+  id          String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  linkId      String     @map("link_id") @db.Uuid
+  facilityId  String     @map("facility_id") @db.Uuid
+  status      LinkStatus @default(PENDING)
+  requestNote String?    @map("request_note")
+  createdAt   DateTime   @default(now()) @map("created_at")
+  respondedAt DateTime?  @map("responded_at")
+
+  link     HostBrokerLink @relation(fields: [linkId], references: [id], onDelete: Cascade)
+  facility Facility       @relation(fields: [facilityId], references: [id], onDelete: Cascade)
+
+  @@unique([linkId, facilityId])
+  @@index([facilityId])
+  @@map("facility_access")
 }
 
 model Property {

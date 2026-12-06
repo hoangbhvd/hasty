@@ -40,7 +40,7 @@ export default async function DiscoverDetailPage({ params }: { params: Promise<{
         <div className="sm:col-span-2"><dt className="text-muted-foreground">Khoảng giá tham khảo</dt><dd className="money-num font-medium">{p.priceRange ?? "Liên hệ chủ nhà"}</dd></div>
       </dl>
       <p className="text-sm text-muted-foreground">🔒 Giá Net chi tiết, lịch trống, kho ảnh/video gốc, SĐT quản gia và địa chỉ chính xác chỉ mở khi chủ nhà duyệt cộng tác.</p>
-      <CollabButton hostId={p.hostId} link={p.link} />
+      <CollabButton hostId={p.hostId} facilityId={p.facilityId} link={p.link} />
     </div>
   );
 }

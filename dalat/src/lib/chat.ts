@@ -1,3 +1,4 @@
+import { coversProperty, LINK_SCOPE } from "@/lib/staff";
 import { prisma } from "@/lib/db";
 import { Prisma } from "@/generated/prisma/client";
 import { createBooking, BookingError } from "@/lib/bookings";
@@ -160,8 +161,9 @@ export async function createHoldRequest(userId: string, convId: string, i: HoldR
     where: { id: i.propertyId, sourceType: "HOST_MANAGED", hostId: c.conv.hostId }, include: { rooms: true },
   });
   if (!property) throw new ChatError("Căn không thuộc chủ nhà này");
-  const link = await prisma.hostBrokerLink.findFirst({ where: { hostId: c.conv.hostId, brokerId: userId, status: "APPROVED" } });
+  const link = await prisma.hostBrokerLink.findFirst({ where: { hostId: c.conv.hostId, brokerId: userId, status: "APPROVED" }, include: LINK_SCOPE });
   if (!link) throw new ChatError("Bạn chưa được chủ nhà duyệt");
+  if (!coversProperty(link, property.id)) throw new ChatError("Bạn chưa được duyệt cộng tác ở cơ sở này");
   const ci = parseDateOnly(i.checkIn), co = parseDateOnly(i.checkOut);
   if (!ci || !co || co <= ci) throw new ChatError("Ngày không hợp lệ");
   const guestName = i.guestName.trim();

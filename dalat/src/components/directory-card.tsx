@@ -28,12 +28,12 @@ export function DirectoryCard({ p }: { p: DirectoryItem }) {
           <div className="money-num text-sm font-medium">{p.priceRange ?? "Liên hệ chủ nhà"}</div>
         </div>
       </Link>
-      <div className="border-t border-black p-3"><CollabButton hostId={p.hostId} link={p.link} /></div>
+      <div className="border-t border-black p-3"><CollabButton hostId={p.hostId} facilityId={p.facilityId} link={p.link} /></div>
     </li>
   );
 }
 
-/** Cơ sở nhiều căn: một thẻ, một nút xin cộng tác (liên kết theo chủ nhà). */
+/** Cơ sở nhiều căn: một thẻ, một nút xin cộng tác cho cả cơ sở. */
 export function DirectoryFacilityCard({ units }: { units: DirectoryItem[] }) {
   const first = units[0];
   const cover = units.map((u) => u.cover ?? u.images[0]).find(Boolean);
@@ -57,7 +57,7 @@ export function DirectoryFacilityCard({ units }: { units: DirectoryItem[] }) {
           </li>
         ))}
       </ul>
-      <div className="border-t border-black p-3"><CollabButton hostId={first.hostId} link={first.link} /></div>
+      <div className="border-t border-black p-3"><CollabButton hostId={first.hostId} facilityId={first.facilityId} link={first.link} /></div>
     </li>
   );
 }

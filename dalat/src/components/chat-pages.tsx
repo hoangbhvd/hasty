@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Avatar } from "@/components/avatar";
 import { prisma } from "@/lib/db";
+import { brokerSees } from "@/lib/staff";
 import { getConversation, getMessages, listConversations, markRead, type ChatRole } from "@/lib/chat";
 import { ChatView, type HoldOption, type MediaOption } from "@/components/chat-view";
 import { formatDateTimeVi } from "@/lib/format";
@@ -49,7 +50,8 @@ export async function ChatConversationPage({ userId, id, viewer }: { userId: str
   const messages = await getMessages(userId, id);
 
   const props = viewer === "BROKER" || viewer === "HOST"
-    ? await prisma.property.findMany({ where: { sourceType: "HOST_MANAGED", hostId: c.conv.hostId }, orderBy: { name: "asc" }, include: { rooms: { orderBy: { name: "asc" } } } })
+    // CTV chỉ được chọn căn ở những cơ sở đã được duyệt
+    ? await prisma.property.findMany({ where: { sourceType: "HOST_MANAGED", hostId: c.conv.hostId, ...(viewer === "BROKER" ? { AND: [brokerSees(userId)] } : {}) }, orderBy: { name: "asc" }, include: { rooms: { orderBy: { name: "asc" } } } })
     : [];
   const holdOptions: HoldOption[] = viewer === "BROKER"
     ? props.map((p) => ({ id: p.id, name: p.name, allowWhole: p.allowWholeUnit, allowRooms: p.allowIndividualRooms, rooms: p.rooms.map((r) => ({ id: r.id, name: r.name, maxGuests: r.maxGuests })) }))

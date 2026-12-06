@@ -5,7 +5,7 @@
 //  - CO_HOST: thấy đủ thông tin đơn (không có giá Net / hoa hồng).
 import { prisma } from "@/lib/db";
 import { addDays, parseDateOnly, todayVn } from "@/lib/format";
-import { effectiveAccess, type AccessRole } from "@/lib/staff";
+import { effectiveAccess, LINK_SCOPE, type AccessRole } from "@/lib/staff";
 
 export type BlockStatus = "BUSY" | "HOLDING" | "CROSS_LOCKED" | "MINE";
 export type BlockDetail = {
@@ -44,7 +44,7 @@ export async function availabilityMatrix(userId: string, fromReq: string | undef
   const wanted = fromReq && parseDateOnly(fromReq) ? fromReq : today;
 
   const [links, own] = await Promise.all([
-    prisma.hostBrokerLink.findMany({ where: { brokerId: userId, status: "APPROVED" } }),
+    prisma.hostBrokerLink.findMany({ where: { brokerId: userId, status: "APPROVED" }, include: LINK_SCOPE }),
     prisma.property.findMany({ where: { sourceType: "BROKER_EXTERNAL", createdByBrokerId: userId }, select: { id: true } }),
   ]);
   const roadIdx = ROAD_ORDER.indexOf(f.road ?? "");

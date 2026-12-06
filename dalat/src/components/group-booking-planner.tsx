@@ -2,7 +2,7 @@ import { prisma } from "@/lib/db";
 import type { Prisma } from "@/generated/prisma/client";
 import { buildQuote, fetchOccupying, specialRows } from "@/lib/bookings";
 import { freeRoomIds, wholeUnitAvailable } from "@/lib/availability";
-import { effectiveAccess } from "@/lib/staff";
+import { effectiveAccess, LINK_SCOPE } from "@/lib/staff";
 import { parseDateOnly, todayVn } from "@/lib/format";
 import { StayDates } from "@/components/stay-dates";
 import { Field, Select } from "@/components/form-fields";
@@ -25,7 +25,7 @@ export async function GroupBookingPlanner({
   const checkOut = params.checkOut ? parseDateOnly(params.checkOut) : null;
   const datesOk = !!(checkIn && checkOut && checkOut > checkIn);
 
-  const links = as === "BROKER" ? await prisma.hostBrokerLink.findMany({ where: { brokerId: userId, status: "APPROVED" } }) : [];
+  const links = as === "BROKER" ? await prisma.hostBrokerLink.findMany({ where: { brokerId: userId, status: "APPROVED" }, include: LINK_SCOPE }) : [];
   const where: Prisma.PropertyWhereInput = as === "HOST"
     ? { sourceType: "HOST_MANAGED", hostId: userId }
     : { OR: [{ sourceType: "HOST_MANAGED", hostId: { in: links.map((l) => l.hostId) } }, { sourceType: "BROKER_EXTERNAL", createdByBrokerId: userId }] };

@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db";
+import { countPending } from "@/lib/links";
 import { addDays, parseDateOnly, todayVn } from "@/lib/format";
 import { listConversations } from "@/lib/chat";
 import { hostFinance, brokerFinance } from "@/lib/finance";
@@ -58,7 +59,7 @@ export async function hostOverview(hostId: string) {
     prisma.booking.findMany({ where: { ...mine, status: { in: ["CHECKED_IN", "CONFIRMED"] }, checkOut: { gte: todayD, lt: dayAfterD } }, orderBy: { checkOut: "asc" }, select }),
     prisma.booking.findMany({ where: { ...mine, ...liveHolds(now) }, orderBy: { holdExpiresAt: "asc" }, select, take: 20 }),
     prisma.transaction.findMany({ where: { status: "PENDING_CONFIRM", booking: { hostId }, OR: [{ receiverRole: "HOST" }, { receiverRole: "GUEST", payerRole: "HOST" }] }, select: { bookingId: true } }),
-    prisma.hostBrokerLink.count({ where: { hostId, status: "PENDING" } }),
+    countPending(hostId),
     prisma.message.count({ where: { msgType: "ACTION_HOLD_REQ", conversation: { hostId }, metadata: { path: ["status"], equals: "PENDING" } } }),
     listConversations(hostId),
     hostFinance(hostId),

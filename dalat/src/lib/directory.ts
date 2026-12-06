@@ -54,13 +54,25 @@ export async function listDirectory(brokerId: string, f: DirectoryFilter = {}): 
       media: { where: { mediaType: "IMAGE", roomId: null }, orderBy: { sortOrder: "asc" }, take: 5, select: { url: true } },
     },
   });
-  const links = await prisma.hostBrokerLink.findMany({ where: { brokerId, hostId: { in: [...new Set(props.flatMap((p) => (p.hostId ? [p.hostId] : [])))] } }, select: { hostId: true, status: true } });
-  const state = new Map(links.map((l) => [l.hostId, l.status as LinkState]));
+  const links = await prisma.hostBrokerLink.findMany({
+    where: { brokerId, hostId: { in: [...new Set(props.flatMap((p) => (p.hostId ? [p.hostId] : [])))] } },
+    select: { hostId: true, status: true, allFacilities: true, facilities: { select: { facilityId: true, status: true } } },
+  });
+  const byHost = new Map(links.map((l) => [l.hostId, l]));
+  /** Trạng thái cộng tác của CTV ở cơ sở này. */
+  const state = (hostId: string, facilityId: string): LinkState => {
+    const l = byHost.get(hostId);
+    if (!l) return "NONE";
+    if (l.status === "BLOCKED" || l.allFacilities) return l.status;
+    const a = l.facilities.find((x) => x.facilityId === facilityId);
+    if (!a) return "NONE";
+    return a.status === "APPROVED" && l.status !== "APPROVED" ? "PENDING" : a.status;
+  };
   return props.map((p) => ({
     id: p.id, facilityId: p.facility?.id ?? p.id, facilityName: publicName(p), name: p.name, cover: p.coverImageUrl, images: p.media.map((m) => m.url), area: p.area, distanceKm: p.distanceToMarketKm, roadAccess: p.roadAccess,
     capacity: p.rooms.reduce((s, r) => s + r.maxGuests, 0), roomCount: p.rooms.length, allowWhole: p.allowWholeUnit, allowRooms: p.allowIndividualRooms,
     amenities: (p.amenities ?? {}) as DirectoryItem["amenities"], priceRange: p.publicPriceRange, hostId: p.hostId ?? "", hostName: p.host?.fullName ?? "",
-    link: state.get(p.hostId ?? "") ?? "NONE",
+    link: state(p.hostId ?? "", p.facility?.id ?? p.id),
   }));
 }
 

@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { prisma } from "@/lib/db";
+import { brokerSees } from "@/lib/staff";
 import type { Prisma } from "@/generated/prisma/client";
 import { requireUser } from "@/lib/session";
 import { buildQuote, fetchOccupying, specialRows } from "@/lib/bookings";
@@ -46,7 +47,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
         AND: [
           { OR: [
             { sourceType: "BROKER_EXTERNAL", createdByBrokerId: user.id },
-            { sourceType: "HOST_MANAGED", host: { hostLinks: { some: { brokerId: user.id, status: "APPROVED", accessRole: { not: "CARETAKER" } } } } },
+            brokerSees(user.id),
           ] },
           ...filters,
         ],

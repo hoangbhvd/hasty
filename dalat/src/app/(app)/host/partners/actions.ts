@@ -6,7 +6,7 @@ import { requireUser } from "@/lib/session";
 import { TierEnum } from "@/lib/validators";
 import { z } from "zod";
 import { Prisma } from "@/generated/prisma/client";
-import { LinkError, respondRequest } from "@/lib/links";
+import { LinkError, respondFacility, respondRequest, setLinkFacilities } from "@/lib/links";
 
 async function ownedLink(linkId: string) {
   const user = await requireUser();
@@ -31,20 +31,39 @@ export async function setLinkTierAction(linkId: string, tier: string): Promise<{
   return {};
 }
 
-export async function approveRequestAction(linkId: string, tier: string): Promise<{ error?: string }> {
+const Ids = z.array(z.uuid()).max(200);
+
+async function asHost(run: (hostId: string) => Promise<unknown>): Promise<{ error?: string }> {
   const user = await requireUser();
-  const t = TierEnum.safeParse(tier);
-  if (!t.success) return { error: "Hạng không hợp lệ" };
-  try { await respondRequest(user.id, linkId, { decision: "APPROVE", tier: t.data }); } catch (e) { if (e instanceof LinkError) return { error: e.message }; throw e; }
+  try { await run(user.id); } catch (e) { if (e instanceof LinkError) return { error: e.message }; throw e; }
   revalidatePath("/host/partners");
+  revalidatePath("/host/overview");
   return {};
 }
 
+/** Chấp nhận yêu cầu từ link mời cho các cơ sở được chọn. */
+export async function approveRequestAction(linkId: string, tier: string, facilityIds: string[]): Promise<{ error?: string }> {
+  const t = TierEnum.safeParse(tier), ids = Ids.safeParse(facilityIds);
+  if (!t.success) return { error: "Hạng không hợp lệ" };
+  if (!ids.success) return { error: "Cơ sở không hợp lệ" };
+  return asHost((h) => respondRequest(h, linkId, { decision: "APPROVE", tier: t.data, facilityIds: ids.data }));
+}
+
 export async function rejectRequestAction(linkId: string): Promise<{ error?: string }> {
-  const user = await requireUser();
-  try { await respondRequest(user.id, linkId, { decision: "REJECT" }); } catch (e) { if (e instanceof LinkError) return { error: e.message }; throw e; }
-  revalidatePath("/host/partners");
-  return {};
+  return asHost((h) => respondRequest(h, linkId, { decision: "REJECT" }));
+}
+
+export async function respondFacilityAction(accessId: string, approve: boolean, tier: string): Promise<{ error?: string }> {
+  const t = TierEnum.safeParse(tier);
+  if (!z.uuid().safeParse(accessId).success || !t.success) return { error: "Không hợp lệ" };
+  return asHost((h) => respondFacility(h, accessId, approve === true ? { decision: "APPROVE", tier: t.data } : { decision: "REJECT" }));
+}
+
+/** ids = null: mọi cơ sở, kể cả cơ sở thêm sau. */
+export async function setLinkFacilitiesAction(linkId: string, facilityIds: string[] | null): Promise<{ error?: string }> {
+  const ids = Ids.nullable().safeParse(facilityIds);
+  if (!z.uuid().safeParse(linkId).success || !ids.success) return { error: "Không hợp lệ" };
+  return asHost((h) => setLinkFacilities(h, linkId, ids.data));
 }
 
 const AccessRoleEnum = z.enum(["BROKER", "CO_HOST", "CARETAKER"]);

@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db";
+import { coversProperty, LINK_SCOPE, type LinkScope } from "@/lib/staff";
 import { fetchOccupying, specialRows, buildQuote } from "@/lib/bookings";
 import { matchProperty, type Match, type Road } from "@/lib/matching";
 import { notifyUsers } from "@/lib/notify";
@@ -38,6 +39,10 @@ export async function matchesForHost(hostId: string, req: Req, tier: "STANDARD" 
   return out;
 }
 
+/** Như trên, chỉ giữ căn ở những cơ sở CTV được cộng tác. */
+const matchesForLink = async (link: LinkScope & { hostId: string; tier: "STANDARD" | "VIP" | "AGENCY" }, req: Req) =>
+  (await matchesForHost(link.hostId, req, link.tier)).filter((m) => coversProperty(link, m.propertyId));
+
 const live = (now: Date) => ({ status: "OPEN" as const, OR: [{ expiresAt: null }, { expiresAt: { gt: now } }] });
 
 export async function createRoomRequest(brokerId: string, i: RequestInput) {
@@ -64,10 +69,10 @@ export async function createRoomRequest(brokerId: string, i: RequestInput) {
   });
 
   // Lọc tự động: chỉ Host đã duyệt CTV này VÀ có căn trống khớp tiêu chí
-  const links = await prisma.hostBrokerLink.findMany({ where: { brokerId, status: "APPROVED" } });
+  const links = await prisma.hostBrokerLink.findMany({ where: { brokerId, status: "APPROVED" }, include: LINK_SCOPE });
   const matched: string[] = [];
   for (const l of links) {
-    if ((await matchesForHost(l.hostId, req, l.tier)).length > 0) matched.push(l.hostId);
+    if ((await matchesForLink(l, req)).length > 0) matched.push(l.hostId);
   }
   const text = `🔥 Tìm phòng gấp: ${i.guestCount} khách, ${i.checkIn} → ${i.checkOut}${i.maxBudget ? `, Net ≤ ${formatVnd(i.maxBudget)}/đêm` : ""}. Bạn có căn trống phù hợp!`;
   await notifyUsers(matched, text, "/host/requests");
@@ -78,7 +83,7 @@ export async function createRoomRequest(brokerId: string, i: RequestInput) {
 /** Bảng tin cho Host: yêu cầu còn hạn từ CTV đã duyệt, kèm các căn của mình khớp tiêu chí. */
 export async function listRequestsForHost(hostId: string) {
   const now = new Date();
-  const links = await prisma.hostBrokerLink.findMany({ where: { hostId, status: "APPROVED" }, include: { broker: { select: { fullName: true } } } });
+  const links = await prisma.hostBrokerLink.findMany({ where: { hostId, status: "APPROVED" }, include: { broker: { select: { fullName: true } }, ...LINK_SCOPE } });
   if (links.length === 0) return [];
   const reqs = await prisma.roomRequest.findMany({
     where: { brokerId: { in: links.map((l) => l.brokerId) }, ...live(now), checkOut: { gt: now } },
@@ -88,7 +93,7 @@ export async function listRequestsForHost(hostId: string) {
   const rows = [];
   for (const r of reqs) {
     const link = links.find((l) => l.brokerId === r.brokerId)!;
-    const matches = await matchesForHost(hostId, r, link.tier);
+    const matches = await matchesForLink(link, r);
     if (matches.length === 0 && r.offers.length === 0) continue; // không có căn phù hợp → không hiện
     rows.push({ request: r, brokerName: link.broker.fullName, matches, offers: r.offers });
   }
@@ -99,10 +104,10 @@ export async function createOffer(hostId: string, requestId: string, propertyId:
   const now = new Date();
   const req = await prisma.roomRequest.findFirst({ where: { id: requestId, ...live(now) } });
   if (!req) throw new RequestError("Yêu cầu đã đóng hoặc hết hạn");
-  const link = await prisma.hostBrokerLink.findFirst({ where: { hostId, brokerId: req.brokerId, status: "APPROVED" } });
+  const link = await prisma.hostBrokerLink.findFirst({ where: { hostId, brokerId: req.brokerId, status: "APPROVED" }, include: LINK_SCOPE });
   if (!link) throw new RequestError("Bạn không có quyền với yêu cầu này");
   if (!Number.isInteger(offeredNetPrice) || offeredNetPrice < 0 || offeredNetPrice > 1_000_000_000) throw new RequestError("Giá Net không hợp lệ");
-  const ok = (await matchesForHost(hostId, req, link.tier)).some((m) => m.propertyId === propertyId); // kiểm tra lại: căn có thể vừa bị đặt
+  const ok = (await matchesForLink(link, req)).some((m) => m.propertyId === propertyId); // kiểm tra lại: căn có thể vừa bị đặt
   if (!ok) throw new RequestError("Căn này không còn khớp / không còn trống cho yêu cầu");
 
   const n = note?.trim().slice(0, 500) || null;

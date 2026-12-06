@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Collapse } from "@/components/collapse";
 import { prisma } from "@/lib/db";
+import { countPending } from "@/lib/links";
 import { requireUser } from "@/lib/session";
 import { calendarWhere } from "@/lib/availability";
 import { addDays, todayVn } from "@/lib/format";
@@ -52,7 +53,7 @@ export default async function HostCalendarPage({ searchParams }: { searchParams:
     checkIn: b.checkIn, checkOut: b.checkOut, roomIds: b.rooms.map((r) => r.roomId), text: eventText(sources[i], null),
   }));
 
-  const pendingLinks = await prisma.hostBrokerLink.count({ where: { hostId: user.id, status: "PENDING" } });
+  const pendingLinks = await countPending(user.id);
 
   const nav = (m: string, f = facility.id, v = view) => `/host/calendar?facility=${f}&month=${m}&view=${v}`;
   const only = facility.units.length === 1 ? `&propertyId=${facility.units[0].id}` : ""; // một căn thì chọn sẵn
@@ -68,7 +69,7 @@ export default async function HostCalendarPage({ searchParams }: { searchParams:
 
       {pendingLinks > 0 && (
         <Link href="/host/partners" className="brutal-btn flex min-h-12 items-center justify-between gap-2 bg-secondary px-3 text-sm font-semibold text-black">
-          <span>🤝 {pendingLinks} cộng tác viên đang chờ bạn duyệt</span><span className="underline">Xem</span>
+          <span>🤝 {pendingLinks} yêu cầu cộng tác đang chờ bạn duyệt</span><span className="underline">Xem</span>
         </Link>
       )}
 

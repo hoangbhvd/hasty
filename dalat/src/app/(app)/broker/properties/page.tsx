@@ -5,6 +5,7 @@ import { ActionButton } from "@/components/action-button";
 import { deleteFacilityAction } from "@/app/(app)/host/facilities/actions";
 import { PropertyCover } from "@/components/avatar";
 import { prisma } from "@/lib/db";
+import { brokerSees } from "@/lib/staff";
 import { requireUser } from "@/lib/session";
 import { AddExternalButton } from "@/components/add-external-button";
 import { AREA_LABEL } from "@/lib/labels";
@@ -19,7 +20,7 @@ export default async function BrokerPropertiesPage() {
       include: { properties: { where: { sourceType: "BROKER_EXTERNAL" }, orderBy: { name: "asc" }, include: { _count: { select: { rooms: true } } } } },
     }),
     prisma.property.findMany({
-      where: { sourceType: "HOST_MANAGED", host: { hostLinks: { some: { brokerId: user.id, status: "APPROVED", accessRole: { not: "CARETAKER" } } } } },
+      where: brokerSees(user.id),
       orderBy: { name: "asc" },
       include: { host: { select: { fullName: true } } },
     }),

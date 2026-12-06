@@ -1,5 +1,6 @@
 import "server-only";
 import { prisma } from "@/lib/db";
+import { brokerSees } from "@/lib/staff";
 
 /** Property mà user là chủ (Host) hoặc là Broker đã tạo (BROKER_EXTERNAL). */
 export async function getManagedProperty(userId: string, propertyId: string) {
@@ -26,17 +27,14 @@ export async function getHostProperty(userId: string, propertyId: string) {
   });
 }
 
-/** Broker được xem: căn ngoài do mình tạo, hoặc căn của Host đã APPROVED liên kết với mình. */
+/** Broker được xem: căn ngoài do mình tạo, hoặc căn ở cơ sở mà chủ nhà đã duyệt cho mình cộng tác. */
 export async function getBrokerVisibleProperty(brokerId: string, propertyId: string) {
   return prisma.property.findFirst({
     where: {
       id: propertyId,
       OR: [
         { sourceType: "BROKER_EXTERNAL", createdByBrokerId: brokerId },
-        {
-          sourceType: "HOST_MANAGED",
-          host: { hostLinks: { some: { brokerId, status: "APPROVED", accessRole: { not: "CARETAKER" } } } },
-        },
+        brokerSees(brokerId),
       ],
     },
   });
