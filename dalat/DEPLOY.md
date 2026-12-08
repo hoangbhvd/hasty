@@ -14,7 +14,8 @@ Chạy chung VPS với hmstay được (hmstay dùng cổng 3100, app này dùng
 git clone <repo> hmstay && cd hmstay/dalat
 cp .env.production.example .env
 nano .env          # điền APP_URL, POSTGRES_PASSWORD, BETTER_AUTH_SECRET, R2_*, TELEGRAM_*, VAPID_*
-docker compose -f docker-compose.prod.yml --env-file .env up -d --build
+docker compose -f docker-compose.prod.yml --env-file .env build web
+docker compose -f docker-compose.prod.yml --env-file .env up -d
 docker compose -f docker-compose.prod.yml --env-file .env ps     # web phải "healthy"
 ```
 Migration chạy tự động khi `web` khởi động. Tạo khoá:

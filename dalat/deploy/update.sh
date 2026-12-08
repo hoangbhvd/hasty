@@ -10,8 +10,11 @@ C="docker compose -f docker-compose.prod.yml --env-file .env"
 echo "==> Lấy code mới"
 git pull --ff-only
 
-echo "==> Build & khởi động"
-$C up -d --build
+echo "==> Build image (một lần, dùng chung cho web/worker/monitor/backup-sync)"
+$C build web
+
+echo "==> Khởi động"
+$C up -d
 
 echo "==> Chờ web khoẻ"
 for i in $(seq 1 40); do

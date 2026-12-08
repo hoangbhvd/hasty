@@ -3,6 +3,8 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   // Lưu cache biên dịch Turbopack vào .next/cache (Dockerfile giữ thư mục này giữa các lần build) → build lại sau khi sửa ít file nhanh hơn nhiều
   experimental: { turbopackFileSystemCacheForBuild: true },
+  // Docker build trên VPS đặt SKIP_TYPECHECK=1: kiểm tra kiểu đã chạy (npx tsc) trước khi push, bỏ ở đây cho đỡ tốn RAM/thời gian
+  typescript: { ignoreBuildErrors: process.env.SKIP_TYPECHECK === "1" },
   // Chế độ 2 của Booking Confirmation: rasterize PDF → PNG dùng binary gốc (canvas), không để bundler gộp
   serverExternalPackages: ["pdf-to-img", "pdfjs-dist", "@napi-rs/canvas"],
   async headers() {

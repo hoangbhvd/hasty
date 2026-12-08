@@ -16,7 +16,9 @@ ENV NEXT_PUBLIC_APP_URL=$NEXT_PUBLIC_APP_URL \
     NEXT_PUBLIC_VAPID_PUBLIC_KEY=$NEXT_PUBLIC_VAPID_PUBLIC_KEY \
     NEXT_TELEMETRY_DISABLED=1 \
     NODE_OPTIONS=--max-old-space-size=1536 \
+    SKIP_TYPECHECK=1 \
     DATABASE_URL=postgresql://build:build@localhost:5432/build
+# SKIP_TYPECHECK: bỏ bước kiểm tra TypeScript của next build (đã chạy tsc trước khi push) — bước này rất nặng RAM trên VPS nhỏ
 # prisma generate / next build không kết nối DB (DATABASE_URL ở trên chỉ để đọc cấu hình)
 # Cache mount: giữ .next/cache (cache biên dịch Turbopack) giữa các lần build trên VPS; cần BuildKit (mặc định từ Docker 23)
 RUN --mount=type=cache,target=/app/.next/cache npx prisma generate && npm run build

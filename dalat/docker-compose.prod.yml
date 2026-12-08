@@ -2,13 +2,11 @@
 # Mọi container dùng múi giờ Asia/Ho_Chi_Minh (bắt buộc theo spec).
 name: dalat-prod
 
+# Chỉ `web` build image; worker/monitor/backup-sync dùng lại đúng image đó (trước đây cả 4 service đều có `build:`
+# nên Docker build song song nhiều lần → VPS hết RAM, build rất chậm).
 x-app: &app
-  build:
-    context: .
-    args:
-      NEXT_PUBLIC_APP_URL: ${APP_URL:?Đặt APP_URL trong .env, ví dụ https://dalat.example.com}
-      NEXT_PUBLIC_VAPID_PUBLIC_KEY: ${NEXT_PUBLIC_VAPID_PUBLIC_KEY:-}
   image: dalat-app:latest
+  pull_policy: never
   restart: unless-stopped
   env_file: ${ENV_FILE:-.env}
   environment:
@@ -63,6 +61,11 @@ services:
 
   web:
     <<: *app
+    build:
+      context: .
+      args:
+        NEXT_PUBLIC_APP_URL: ${APP_URL:?Đặt APP_URL trong .env, ví dụ https://dalat.example.com}
+        NEXT_PUBLIC_VAPID_PUBLIC_KEY: ${NEXT_PUBLIC_VAPID_PUBLIC_KEY:-}
     depends_on:
       db: { condition: service_healthy }
       redis: { condition: service_healthy }
