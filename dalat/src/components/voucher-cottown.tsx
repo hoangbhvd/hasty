@@ -40,7 +40,7 @@ export function CottownView({ v }: { v: VoucherData }) {
       {/* ───── Dải tiêu đề ───── */}
       <header className="relative flex flex-col items-center justify-center px-6 py-8 text-center text-white @[700px]:min-h-[37.8mm] @[700px]:py-3" style={{ backgroundColor: head }}>
         <VoucherLogo config={c} />
-        {c.blocks.show_property_name && <div className="font-serif text-4xl leading-tight font-light tracking-wide">{c.branding.brand_name || v.propertyName}</div>}
+        {c.blocks.show_property_name && c.branding.brand_name && <div className="font-serif text-4xl leading-tight font-light tracking-wide">{c.branding.brand_name}</div>}
         <h1 className="pt-3 text-[20px] font-light tracking-[0.06em] uppercase @[700px]:pt-2 @[700px]:text-[23px]">{c.custom_texts.header_title}</h1>
         <div className="absolute top-2 right-3 flex items-center gap-1.5 text-[9px] tracking-[0.12em] text-white/75">
           <span className="font-mono">{v.bookingCode}</span>

@@ -158,3 +158,13 @@ test("giá từng đêm hiện trên mọi mẫu khi booking có lưu, không hi
     assert.doesNotMatch(renderToStaticMarkup(<VoucherView v={data(t)} token="t" />), /T6 04\/12/, t);
   }
 });
+
+test("tên thương hiệu để trống: tiêu đề chỉ có logo, không thay bằng tên cơ sở", () => {
+  for (const t of ["DALAT_BOUTIQUE", "COTTOWN"]) {
+    const cfg = parseVoucherConfig({ template_id: t, branding: { brand_name: "", logo_url: "https://cdn.example/logo.png" } });
+    const h = html(data(t, {}, { config: cfg }));
+    const header = h.slice(h.indexOf("<header"), h.indexOf("</header>"));
+    assert.ok(header.includes("https://cdn.example/logo.png"), `${t}: thiếu logo`);
+    assert.ok(!header.includes("Villa Đồi Thông"), `${t}: vẫn hiện tên cơ sở`);
+  }
+});
