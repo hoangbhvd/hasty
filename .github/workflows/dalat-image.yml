@@ -1,0 +1,34 @@
+# Build image Docker của dalat/ trên GitHub rồi đẩy lên ghcr.io; VPS chỉ việc tải về (./deploy/update.sh).
+name: dalat-image
+on:
+  push:
+    branches: [main] # build mọi commit để update.sh luôn tìm được image đúng commit (có cache nên commit nhỏ build nhanh)
+  workflow_dispatch:
+permissions:
+  contents: read
+  packages: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Kiểm tra biến APP_URL
+        run: '[ -n "${{ vars.APP_URL }}" ] || { echo "Thiếu biến APP_URL: GitHub → Settings → Secrets and variables → Actions → Variables"; exit 1; }'
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: dalat
+          push: true
+          tags: |
+            ghcr.io/hoangbhvd/hasty-dalat:latest
+            ghcr.io/hoangbhvd/hasty-dalat:${{ github.sha }}
+          build-args: |
+            NEXT_PUBLIC_APP_URL=${{ vars.APP_URL }}
+            NEXT_PUBLIC_VAPID_PUBLIC_KEY=${{ vars.NEXT_PUBLIC_VAPID_PUBLIC_KEY }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

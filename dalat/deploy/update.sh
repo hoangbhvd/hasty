@@ -10,8 +10,15 @@ C="docker compose -f docker-compose.prod.yml --env-file .env"
 echo "==> Lấy code mới"
 git pull --ff-only
 
-echo "==> Build image (một lần, dùng chung cho web/worker/monitor/backup-sync)"
-$C build web
+echo "==> Tải image build sẵn từ GitHub (commit $(git rev-parse --short HEAD))"
+IMG=ghcr.io/hoangbhvd/hasty-dalat
+SHA=$(git rev-parse HEAD)
+for i in $(seq 1 60); do
+  docker pull -q "$IMG:$SHA" >/dev/null 2>&1 && break
+  [ "$i" = 60 ] && { echo "Chưa có image cho commit này sau 15 phút. Xem tiến độ build ở GitHub → Actions (nếu lỗi 'denied': package chưa để Public)."; exit 1; }
+  echo "  chưa có image (GitHub đang build?) — thử lại sau 15s ($i/60)"; sleep 15
+done
+docker tag "$IMG:$SHA" "$IMG:latest"
 
 echo "==> Khởi động"
 $C up -d

@@ -1,11 +1,11 @@
-# Triển khai production:  docker compose -f docker-compose.prod.yml --env-file .env up -d --build
+# Triển khai production:  docker compose -f docker-compose.prod.yml --env-file .env up -d  (image tải từ ghcr.io: dùng ./deploy/update.sh)
 # Mọi container dùng múi giờ Asia/Ho_Chi_Minh (bắt buộc theo spec).
 name: dalat-prod
 
-# Chỉ `web` build image; worker/monitor/backup-sync dùng lại đúng image đó (trước đây cả 4 service đều có `build:`
-# nên Docker build song song nhiều lần → VPS hết RAM, build rất chậm).
+# Image được GitHub Actions build sẵn (.github/workflows/dalat-image.yml) và đẩy lên ghcr.io; VPS chỉ tải về, không build.
+# Cả web/worker/monitor/backup-sync dùng chung một image.
 x-app: &app
-  image: dalat-app:latest
+  image: ghcr.io/hoangbhvd/hasty-dalat:latest
   pull_policy: never
   restart: unless-stopped
   env_file: ${ENV_FILE:-.env}
@@ -61,11 +61,6 @@ services:
 
   web:
     <<: *app
-    build:
-      context: .
-      args:
-        NEXT_PUBLIC_APP_URL: ${APP_URL:?Đặt APP_URL trong .env, ví dụ https://dalat.example.com}
-        NEXT_PUBLIC_VAPID_PUBLIC_KEY: ${NEXT_PUBLIC_VAPID_PUBLIC_KEY:-}
     depends_on:
       db: { condition: service_healthy }
       redis: { condition: service_healthy }
