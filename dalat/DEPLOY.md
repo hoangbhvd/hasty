@@ -6,7 +6,7 @@ Chạy chung VPS với hmstay được (hmstay dùng cổng 3100, app này dùng
 
 ## Cần có trước
 - VPS có Docker + Docker Compose, ≥ 2 GB RAM (build image dùng ~1,5 GB, nên có swap nếu máy nhỏ).
-- Một (sub)domain trỏ DNS về IP VPS, ví dụ `dalat.example.com`.
+- Một (sub)domain trỏ DNS về IP VPS, ví dụ `dalat.hmstay.ap.vn`.
 - Tài khoản Cloudflare R2 (bucket + khoá API), Telegram bot (@BotFather) — tuỳ chọn nhưng nên có.
 
 ## Lần đầu
@@ -43,7 +43,7 @@ Cookie đăng nhập chỉ an toàn khi `APP_URL` là `https://…` (đặt đú
 ## Telegram
 ```bash
 curl "https://api.telegram.org/bot<TELEGRAM_BOT_TOKEN>/setWebhook" \
-  -d url="https://dalat.example.com/api/telegram/webhook" -d secret_token="<TELEGRAM_WEBHOOK_SECRET>"
+  -d url="https://dalat.hmstay.ap.vn/api/telegram/webhook" -d secret_token="<TELEGRAM_WEBHOOK_SECRET>"
 ```
 Người dùng liên kết ở trang **Tài khoản → Kết nối Telegram**.
 
@@ -51,7 +51,7 @@ Người dùng liên kết ở trang **Tài khoản → Kết nối Telegram**.
 - Bucket cần **domain công khai** (đặt vào `R2_PUBLIC_URL`) để hiển thị ảnh.
 - Bật CORS cho bucket: `PUT` để trình duyệt upload thẳng lên R2; `GET`/`HEAD` vì ảnh bìa trên phiếu xác nhận dùng `crossOrigin` (xuất PNG) — thiếu thì ảnh bìa không hiện:
 ```json
-[{ "AllowedOrigins": ["https://dalat.example.com"], "AllowedMethods": ["GET", "HEAD", "PUT"], "AllowedHeaders": ["Content-Type"], "MaxAgeSeconds": 3600 }]
+[{ "AllowedOrigins": ["https://dalat.hmstay.ap.vn"], "AllowedMethods": ["GET", "HEAD", "PUT"], "AllowedHeaders": ["Content-Type"], "MaxAgeSeconds": 3600 }]
 ```
 - Các biến `R2_*` đọc lúc chạy: sửa `.env` rồi `docker compose -f docker-compose.prod.yml --env-file .env up -d --force-recreate web worker` (không cần `--build`).
 
